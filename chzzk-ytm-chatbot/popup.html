@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>뮤직치직 · ytm-chzzk</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header class="tui-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">▌</span>
+      <div class="brand-meta">
+        <div class="brand-title">
+          <span class="brand-open">ytm-</span><span class="brand-name">chzzk</span>
+          <span class="brand-sep">//</span>
+          <span class="brand-subname">뮤직치직</span>
+        </div>
+        <div class="brand-caption">v1.1.4 · streamer dom responder</div>
+      </div>
+    </div>
+
+    <label class="tui-switch" title="봇 켜기/끄기">
+      <input type="checkbox" id="enabledToggle" />
+      <span class="tui-switch-pill">
+        <span class="status-dot"></span>
+        <span id="enabledLabel">ACTIVE</span>
+      </span>
+    </label>
+  </header>
+
+  <section class="tui-box telemetry-box">
+    <div class="box-header">
+      <span class="box-title">&gt; now_playing</span>
+      <div class="box-actions">
+        <span id="ytmBadge" class="badge badge-idle">[IDLE]</span>
+        <button id="testSongBtn" class="btn btn-inline" type="button" title="현재 치지직 탭에 테스트 전송">
+          &gt; test !노래
+        </button>
+      </div>
+    </div>
+    <div id="nowPlayingText" class="now-playing">유튜브 뮤직 탭을 열어 곡을 재생해 주세요.</div>
+  </section>
+
+  <nav class="tui-tabs" role="tablist">
+    <button class="tui-tab active" type="button" data-tab="commands" role="tab" aria-selected="true">
+      <span class="tab-idx">01</span> commands
+    </button>
+    <button class="tui-tab" type="button" data-tab="settings" role="tab" aria-selected="false">
+      <span class="tab-idx">02</span> settings
+    </button>
+  </nav>
+
+  <main>
+    <!-- TAB 1: CUSTOM COMMANDS -->
+    <section id="tab-commands" class="tab-panel active" role="tabpanel">
+      <div class="tui-box composer-box">
+        <div class="box-header">
+          <span id="composerModeLabel" class="box-title">+ new_command</span>
+          <button id="cancelEditBtn" class="btn btn-ghost hidden" type="button">[cancel]</button>
+        </div>
+
+        <div class="composer-top">
+          <input
+            type="text"
+            id="newCmdKey"
+            placeholder="!디스코드"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button id="addCmdBtn" class="btn btn-accent" type="button">+ 추가</button>
+        </div>
+
+        <div class="composer-reply-wrap">
+          <div class="field-meta">
+            <span>reply template</span>
+            <span id="cmdCharCount" class="char-count">0 / 95</span>
+          </div>
+          <textarea
+            id="newCmdVal"
+            rows="2"
+            placeholder="응답 내용을 입력하세요 (예: 디스코드: https://discord.gg/...)"
+          ></textarea>
+        </div>
+
+        <div class="var-bar">
+          <span class="var-label">vars:</span>
+          <button class="var-chip" type="button" data-target="newCmdVal" data-var="{title}">{title}</button>
+          <button class="var-chip" type="button" data-target="newCmdVal" data-var="{artist}">{artist}</button>
+          <button class="var-chip" type="button" data-target="newCmdVal" data-var="{status}">{status}</button>
+          <button class="var-chip" type="button" data-target="newCmdVal" data-var="{args}">{args}</button>
+        </div>
+      </div>
+
+      <div class="tui-box list-box">
+        <div class="box-header">
+          <span class="box-title">custom_commands <span id="cmdCount" class="count-tag">(0)</span></span>
+          <input
+            type="text"
+            id="cmdFilterInput"
+            class="filter-input"
+            placeholder="filter..."
+            autocomplete="off"
+            spellcheck="false"
+          />
+        </div>
+        <ul id="commandList" class="command-list"></ul>
+        <div class="builtin-foot">
+          built-in: <span class="mono-hl" id="builtinSongLabel">!노래</span> (music) ·
+          <span class="mono-hl">!명령어</span> (auto list)
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: SETTINGS & ADVANCED SELECTORS -->
+    <section id="tab-settings" class="tab-panel" role="tabpanel">
+      <div class="tui-box">
+        <div class="box-header">
+          <span class="box-title">[01] song_and_bot_config</span>
+        </div>
+
+        <div class="form-grid">
+          <label class="field">
+            <span>노래 명령어</span>
+            <input type="text" id="songCommandInput" placeholder="!노래" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span>쿨타임 (초)</span>
+            <input type="number" id="cooldownInput" min="1" max="300" value="5" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>노래 응답 형식</span>
+          <input
+            type="text"
+            id="songTemplateInput"
+            placeholder="🎵 현재 재생 중: {title} - {artist}"
+          />
+        </label>
+        <div class="var-bar var-bar-compact">
+          <span class="var-label">vars:</span>
+          <button class="var-chip" type="button" data-target="songTemplateInput" data-var="{title}">{title}</button>
+          <button class="var-chip" type="button" data-target="songTemplateInput" data-var="{artist}">{artist}</button>
+          <button class="var-chip" type="button" data-target="songTemplateInput" data-var="{status}">{status}</button>
+        </div>
+
+        <label class="field">
+          <span>재생 중인 곡이 없을 때 응답</span>
+          <input
+            type="text"
+            id="songEmptyInput"
+            placeholder="현재 재생 중인 유튜브 뮤직 곡이 없습니다."
+          />
+        </label>
+
+        <label class="field">
+          <span>응답 접두사 (선택, 예: [봇])</span>
+          <input type="text" id="replyPrefixInput" placeholder="비워두면 접두사 없이 전송" />
+        </label>
+      </div>
+
+      <details class="tui-box advanced">
+        <summary class="box-header summary-row">
+          <span class="box-title">[02] chzzk_dom_selectors</span>
+          <span class="dim-tag">advanced</span>
+        </summary>
+        <div class="advanced-body">
+          <p class="hint">치지직 웹 UI 업데이트로 감지/입력이 안 될 때만 수정하세요.</p>
+          <label class="field">
+            <span>채팅 목록 컨테이너</span>
+            <input type="text" id="selChatList" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span>채팅 메시지 텍스트</span>
+            <input type="text" id="selChatMessageText" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span>채팅 입력창</span>
+            <input type="text" id="selChatInput" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span>전송 버튼</span>
+            <input type="text" id="selSendButton" spellcheck="false" />
+          </label>
+          <div class="advanced-actions">
+            <button id="resetSelectorsBtn" class="btn btn-ghost" type="button">[reset_defaults]</button>
+          </div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="tui-footer">
+    <div class="toast-wrap">
+      <span class="prompt-dollar">$</span>
+      <span id="statusToast" class="toast">ready</span>
+    </div>
+    <button id="saveBtn" class="btn btn-primary" type="button">[ save config ]</button>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

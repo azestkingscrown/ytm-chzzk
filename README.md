@@ -1,0 +1,44 @@
+# 뮤직치직 (`ytm-chzzk`)
+
+별도 치지직 API 등록이나 봇 계정 없이, 스트리머 본인의 크롬 브라우저에서 YouTube Music 재생 정보(`!노래`)와 커스텀 `!명령어`를 치지직 채팅창에 자동 응답하는 Manifest V3 확장프로그램입니다.
+
+## 주요 기능
+
+- **`!노래` 실시간 응답**: 현재 크롬 YouTube Music 탭에서 재생 중인 곡의 제목·아티스트·일시정지 상태를 응답합니다. 백그라운드/최소화 상태에서도 온디맨드 조회(`GET_NOW_PLAYING`)로 최신 곡을 가져옵니다.
+- **커스텀 명령어 스튜디오 (`01 commands` 탭)**: `!디스코드`, `!song` 등 원하는 명령어를 추가·인라인 수정(`edit`)·삭제(`del`)·개별 ON/OFF·필터링·테스트 전송할 수 있습니다.
+  - 지원 변수: `{title}`, `{artist}`, `{status}`, `{args}`
+- **`!명령어` 자동 안내**: 현재 활성화된 명령어 목록을 자동으로 안내합니다.
+- **백그라운드/최소화 대응**: 치지직 탭이 다른 창에 가려지거나 최소화되어도 채팅 DOM 렌더링이 멈추지 않도록 `keep_visible.js`가 페이지 가시성을 유지합니다.
+- **TUI 팝업 UI**: `400×576` 고정 모노스페이스 다크 UI (`01 commands` / `02 settings` 탭, 치지직 DOM 선택자 고급 설정 및 기본값 복원 지원).
+
+## 설치 방법
+
+1. [Releases](../../releases) 페이지에서 최신 `chzzk-ytm-chatbot-extension.zip`을 내려받아 압축을 풉니다.
+2. 크롬 주소창에 `chrome://extensions` 를 입력해 접속합니다.
+3. 우측 상단의 **개발자 모드**를 켭니다.
+4. **압축해제된 확장 프로그램을 로드합니다**를 클릭하고 `chzzk-ytm-chatbot` 폴더를 선택합니다.
+5. **YouTube Music (`https://music.youtube.com`)** 탭과 **치지직 채팅창 (`chzzk.naver.com` 또는 `studio.chzzk.naver.com`)** 탭을 열어 사용합니다.
+
+## 프로젝트 구조
+
+```text
+.
+├── chzzk-ytm-chatbot/        # 크롬 확장프로그램 소스 (Manifest V3)
+│   ├── manifest.json
+│   ├── background.js         # 설정 저장, 명령어 매칭, YTM 온디맨드 조회
+│   ├── keep_visible.js       # 치지직 탭 백그라운드/최소화 시 DOM 갱신 유지
+│   ├── content_chzzk.js      # 치지직 채팅 감시 및 2단계 입력창 자동 전송 큐
+│   ├── content_ytm.js        # YouTube Music MediaSession/DOM 트랙 감지
+│   ├── popup.html / .css / .js
+│   └── README.md
+└── tests/
+    ├── unit_and_static_tests.mjs
+    └── e2e_chrome_tests.py
+```
+
+## 회귀 테스트 실행
+
+```bash
+node tests/unit_and_static_tests.mjs
+python3 tests/e2e_chrome_tests.py
+```

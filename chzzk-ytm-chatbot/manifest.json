@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "뮤직치직 (ytm-chzzk)",
+  "version": "1.1.4",
+  "description": "별도 API나 봇 계정 없이 스트리머 크롬 브라우저에서 !노래(YouTube Music) 및 커스텀 !명령어에 자동 응답하는 치지직 채팅봇입니다.",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://chzzk.naver.com/*",
+    "https://studio.chzzk.naver.com/*",
+    "https://music.youtube.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "뮤직치직 (ytm-chzzk)"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://music.youtube.com/*"
+      ],
+      "js": [
+        "content_ytm.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://chzzk.naver.com/*",
+        "https://studio.chzzk.naver.com/*"
+      ],
+      "js": [
+        "keep_visible.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://chzzk.naver.com/*",
+        "https://studio.chzzk.naver.com/*"
+      ],
+      "js": [
+        "content_chzzk.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
