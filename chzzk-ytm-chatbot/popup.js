@@ -217,6 +217,26 @@ function statusToToneClass(status) {
   return "";
 }
 
+const MISSING_ITEM_LABELS = {
+  contentScript: "F5 필요",
+  chatList: "채팅목록",
+  chatInput: "입력창",
+  sendButton: "전송버튼",
+  playerBar: "플레이어바",
+  bridge: "브리지",
+  ytmusicApp: "YTM앱",
+  innertubeConfig: "검색설정",
+  handleCommand: "큐제어"
+};
+
+function formatMissingItems(missing) {
+  return (missing || []).map((k) => MISSING_ITEM_LABELS[k] || k).join(",");
+}
+
+function isContentScriptMissing(sideHealth) {
+  return sideHealth?.status === "err" && (sideHealth.missing || []).includes("contentScript");
+}
+
 function renderHealth(health) {
   currentHealth = health || null;
   const chzzk = health?.chzzk || { status: "no_tab", message: "치지직 탭 미열림" };
@@ -232,11 +252,27 @@ function renderHealth(health) {
 
   let summaryText = "탭 대기 중";
   let summaryClass = "health-summary";
-  if (chzzk.status === "err" || ytm.status === "err") {
+  const chzzkDisconnected = isContentScriptMissing(chzzk);
+  const ytmDisconnected = isContentScriptMissing(ytm);
+
+  if (chzzkDisconnected && ytmDisconnected) {
+    summaryText = "치지직·YTM 탭 F5 새로고침 필요";
+    summaryClass = "health-summary is-err";
+  } else if (chzzkDisconnected && ytm.status !== "err") {
+    summaryText = "치지직 탭 F5 새로고침 필요";
+    summaryClass = "health-summary is-err";
+  } else if (ytmDisconnected && chzzk.status !== "err") {
+    summaryText = "YTM 탭 F5 새로고침 필요";
+    summaryClass = "health-summary is-err";
+  } else if (chzzk.status === "err" || ytm.status === "err") {
     const parts = [];
-    if (chzzk.status === "err") parts.push(`CHZZK(${(chzzk.missing || []).join(",") || "ERR"})`);
-    if (ytm.status === "err") parts.push(`YTM(${(ytm.missing || []).join(",") || "ERR"})`);
-    summaryText = `점검 필요: ${parts.join(" / ")}`;
+    if (chzzk.status === "err") {
+      parts.push(`CHZZK(${formatMissingItems(chzzk.missing) || "오류"})`);
+    }
+    if (ytm.status === "err") {
+      parts.push(`YTM(${formatMissingItems(ytm.missing) || "오류"})`);
+    }
+    summaryText = `점검: ${parts.join(" / ")}`;
     summaryClass = "health-summary is-err";
   } else if (ytm.status === "warn") {
     summaryText = "YTM !노래 가능 · 브리지 일부 미준비";
@@ -265,7 +301,9 @@ function renderHealth(health) {
     el.diagChzzkItems.textContent =
       `list:${c.chatList ? "✓" : "✗"} · msg:${c.chatMessageCount ?? 0} · input:${c.chatInput ? "✓" : "✗"} · send:${c.sendButton ? "✓" : "✗"}`;
   } else {
-    el.diagChzzkItems.textContent = chzzk.tabCount ? "컨텐츠 스크립트 미응답" : "열린 치지직 탭 없음";
+    el.diagChzzkItems.textContent = chzzk.tabCount
+      ? "업데이트·절전으로 연결 끊김 — 치지직 탭 F5 새로고침 후 ↻ 클릭"
+      : "열린 치지직 탭 없음";
   }
 
   el.diagYtmStatus.textContent = `${statusToLabel(ytm.status)} · ${ytm.message || ""}`;
@@ -275,7 +313,9 @@ function renderHealth(health) {
     el.diagYtmItems.textContent =
       `bar:${y.playerBar ? "✓" : "✗"} · app:${y.ytmApp ? "✓" : "✗"} · api:${y.apiKey ? "✓" : "✗"} · queue:${y.handleCommand ? "✓" : "✗"}`;
   } else {
-    el.diagYtmItems.textContent = ytm.tabCount ? "YTM 스크립트 미응답" : "열린 YouTube Music 탭 없음";
+    el.diagYtmItems.textContent = ytm.tabCount
+      ? "업데이트·절전으로 연결 끊김 — YTM 탭 F5 새로고침 후 ↻ 클릭"
+      : "열린 YouTube Music 탭 없음";
   }
 }
 

@@ -672,7 +672,7 @@ async function collectSystemHealth() {
         tabCount: chzzkTabs.length,
         checks: null,
         missing: ["contentScript"],
-        message: "치지직 탭 응답 없음 (새로고침 필요)"
+        message: "연결 끊김 (치지직 탭 F5 새로고침 필요)"
       };
     }
     const picked =
@@ -716,7 +716,7 @@ async function collectSystemHealth() {
         tabCount: ytmTabs.length,
         checks: null,
         missing: ["contentScript"],
-        message: "YTM 탭 응답 없음 (새로고침 필요)"
+        message: "연결 끊김 (YTM 탭 F5 새로고침 필요)"
       };
     }
     const picked =
