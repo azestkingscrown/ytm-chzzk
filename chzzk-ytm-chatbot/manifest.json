@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "뮤직치직 (ytm-chzzk)",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "별도 API나 봇 계정 없이 스트리머 크롬 브라우저에서 !노래, !신청곡(YouTube Music FIFO 대기열) 및 커스텀 !명령어에 자동 응답하는 치지직 채팅봇입니다.",
   "permissions": [
     "storage"
@@ -9,7 +9,9 @@
   "host_permissions": [
     "https://chzzk.naver.com/*",
     "https://studio.chzzk.naver.com/*",
-    "https://music.youtube.com/*"
+    "https://music.youtube.com/*",
+    "https://api.github.com/repos/azestkingscrown/ytm-chzzk/*",
+    "https://raw.githubusercontent.com/azestkingscrown/ytm-chzzk/*"
   ],
   "background": {
     "service_worker": "background.js"

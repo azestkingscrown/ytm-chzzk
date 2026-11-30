@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-11-30",
+  "notes": "Chzzk chat DOM selectors for 뮤직치직 (ytm-chzzk). Pure data config only (no executable code).",
+  "chzzk": {
+    "chatList": "[role=\"log\"], [class*=\"live_chatting_list_wrapper\"]",
+    "chatMessageText": "[class*=\"_chatting_message_\"] > span[class*=\"_text_\"], [class*=\"live_chatting_message_text\"]",
+    "chatInput": "#aside-chatting [contenteditable=\"true\"], [class*=\"_input_\"][contenteditable=\"true\"], #aside-chatting textarea, textarea[class*=\"_input_\"], textarea[class*=\"live_chatting_input_input\"], textarea[placeholder*=\"채팅\"]",
+    "sendButton": "#send_chat_or_donate, button[class*=\"_send_button_\"], button[class*=\"live_chatting_input_send_button\"]"
+  }
+}

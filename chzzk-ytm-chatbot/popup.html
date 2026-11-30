@@ -16,7 +16,7 @@
           <span class="brand-sep">//</span>
           <span class="brand-subname">뮤직치직</span>
         </div>
-        <div class="brand-caption">v1.2.0 · streamer dom responder</div>
+        <div class="brand-caption" id="versionCaption">v1.3.0 · streamer dom responder</div>
       </div>
     </div>
 
@@ -40,7 +40,23 @@
       </div>
     </div>
     <div id="nowPlayingText" class="now-playing">유튜브 뮤직 탭을 열어 곡을 재생해 주세요.</div>
+    <div class="health-strip" id="healthStrip">
+      <div class="health-badges">
+        <button type="button" class="badge badge-idle badge-btn" id="chzzkHealthBadge" title="치지직 DOM 상태 (클릭 시 진단 열기)">CHZZK:--</button>
+        <button type="button" class="badge badge-idle badge-btn" id="ytmHealthBadge" title="YouTube Music 상태 (클릭 시 진단 열기)">YTM:--</button>
+        <span id="healthSummaryText" class="health-summary">진단 대기 중</span>
+      </div>
+      <button id="recheckHealthBtn" class="btn-mini health-refresh-btn" type="button" title="DOM/브리지 상태 다시 점검">↻</button>
+    </div>
   </section>
+
+  <div id="updateBanner" class="update-banner hidden" role="status">
+    <span id="updateBannerText" class="update-banner-text">새 버전 업데이트 가능</span>
+    <div class="update-banner-actions">
+      <button id="openReleaseBtn" class="btn btn-inline btn-update" type="button">릴리스 ↗</button>
+      <button id="dismissUpdateBtn" class="btn-mini" type="button" title="이번 버전 알림 닫기">×</button>
+    </div>
+  </div>
 
   <nav class="tui-tabs" role="tablist">
     <button class="tui-tab active" type="button" data-tab="commands" role="tab" aria-selected="true">
@@ -248,10 +264,57 @@
             <input type="text" id="selSendButton" spellcheck="false" />
           </label>
           <div class="advanced-actions">
+            <button id="syncSelectorsBtn" class="btn btn-ghost" type="button">[sync_remote]</button>
             <button id="resetSelectorsBtn" class="btn btn-ghost" type="button">[reset_defaults]</button>
           </div>
         </div>
       </details>
+
+      <div class="tui-box">
+        <div class="box-header">
+          <span class="box-title">[04] health_and_updates</span>
+          <span id="diagVersionTag" class="dim-tag">v1.3.0</span>
+        </div>
+
+        <div class="diag-list">
+          <div class="diag-row">
+            <span class="diag-key">CHZZK DOM</span>
+            <span id="diagChzzkStatus" class="diag-val">--</span>
+          </div>
+          <div id="diagChzzkItems" class="diag-sub">--</div>
+
+          <div class="diag-row">
+            <span class="diag-key">YTM BRIDGE</span>
+            <span id="diagYtmStatus" class="diag-val">--</span>
+          </div>
+          <div id="diagYtmItems" class="diag-sub">--</div>
+
+          <div class="diag-row">
+            <span class="diag-key">GITHUB RELEASE</span>
+            <span id="diagReleaseStatus" class="diag-val">미확인</span>
+          </div>
+
+          <div class="diag-row">
+            <span class="diag-key">SELECTORS.JSON</span>
+            <span id="diagSelectorSyncStatus" class="diag-val">미동기화</span>
+          </div>
+        </div>
+
+        <label class="inline-check check-row">
+          <input type="checkbox" id="autoCheckUpdatesInput" />
+          <span>GitHub 최신 릴리스 자동 확인</span>
+        </label>
+        <label class="inline-check check-row">
+          <input type="checkbox" id="autoSyncSelectorsInput" />
+          <span>치지직 DOM 오류 시 selectors.json 자동 동기화</span>
+        </label>
+
+        <div class="diag-actions">
+          <button id="runHealthTabBtn" class="btn btn-inline" type="button">DOM 점검</button>
+          <button id="syncRemoteTabBtn" class="btn btn-inline" type="button">선택자 동기화</button>
+          <button id="checkUpdateTabBtn" class="btn btn-inline" type="button">업데이트 확인</button>
+        </div>
+      </div>
     </section>
   </main>
 

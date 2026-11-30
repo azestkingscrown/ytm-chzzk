@@ -3,15 +3,27 @@ const NOW_PLAYING_TTL_MS = 1000 * 60 * 15;
 let currentSettings = null;
 let currentNowPlaying = null;
 let currentQueueState = { dispatched: null, waiting: [] };
+let currentHealth = null;
+let currentRemoteSync = null;
+let currentManifestVersion = chrome.runtime?.getManifest?.()?.version || "1.3.0";
 let defaultSelectors = null;
 let editingCommandKey = null;
 let toastTimer = null;
 
 const el = {
+  versionCaption: document.getElementById("versionCaption"),
   enabledToggle: document.getElementById("enabledToggle"),
   enabledLabel: document.getElementById("enabledLabel"),
   ytmBadge: document.getElementById("ytmBadge"),
   nowPlayingText: document.getElementById("nowPlayingText"),
+  chzzkHealthBadge: document.getElementById("chzzkHealthBadge"),
+  ytmHealthBadge: document.getElementById("ytmHealthBadge"),
+  healthSummaryText: document.getElementById("healthSummaryText"),
+  recheckHealthBtn: document.getElementById("recheckHealthBtn"),
+  updateBanner: document.getElementById("updateBanner"),
+  updateBannerText: document.getElementById("updateBannerText"),
+  openReleaseBtn: document.getElementById("openReleaseBtn"),
+  dismissUpdateBtn: document.getElementById("dismissUpdateBtn"),
   testSongBtn: document.getElementById("testSongBtn"),
   tabs: Array.from(document.querySelectorAll(".tui-tab")),
   panels: {
@@ -51,7 +63,20 @@ const el = {
   selChatMessageText: document.getElementById("selChatMessageText"),
   selChatInput: document.getElementById("selChatInput"),
   selSendButton: document.getElementById("selSendButton"),
+  syncSelectorsBtn: document.getElementById("syncSelectorsBtn"),
   resetSelectorsBtn: document.getElementById("resetSelectorsBtn"),
+  diagVersionTag: document.getElementById("diagVersionTag"),
+  diagChzzkStatus: document.getElementById("diagChzzkStatus"),
+  diagChzzkItems: document.getElementById("diagChzzkItems"),
+  diagYtmStatus: document.getElementById("diagYtmStatus"),
+  diagYtmItems: document.getElementById("diagYtmItems"),
+  diagReleaseStatus: document.getElementById("diagReleaseStatus"),
+  diagSelectorSyncStatus: document.getElementById("diagSelectorSyncStatus"),
+  autoCheckUpdatesInput: document.getElementById("autoCheckUpdatesInput"),
+  autoSyncSelectorsInput: document.getElementById("autoSyncSelectorsInput"),
+  runHealthTabBtn: document.getElementById("runHealthTabBtn"),
+  syncRemoteTabBtn: document.getElementById("syncRemoteTabBtn"),
+  checkUpdateTabBtn: document.getElementById("checkUpdateTabBtn"),
   saveBtn: document.getElementById("saveBtn"),
   statusToast: document.getElementById("statusToast")
 };
@@ -147,6 +172,166 @@ function setEditMode(key = null) {
   updateCharCount();
 }
 
+function switchTab(target) {
+  for (const b of el.tabs) {
+    const active = b.dataset.tab === target;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-selected", active ? "true" : "false");
+  }
+  for (const [name, panel] of Object.entries(el.panels)) {
+    panel.classList.toggle("active", name === target);
+  }
+}
+
+function formatTimeShort(ts) {
+  if (!ts) return "";
+  try {
+    const d = new Date(ts);
+    const hh = String(d.getHours()).padStart(2, "0");
+    const mm = String(d.getMinutes()).padStart(2, "0");
+    return `${d.getMonth() + 1}/${d.getDate()} ${hh}:${mm}`;
+  } catch {
+    return "";
+  }
+}
+
+function statusToBadgeClass(status) {
+  if (status === "ok") return "badge-playing";
+  if (status === "warn") return "badge-paused";
+  if (status === "err") return "badge-err";
+  return "badge-idle";
+}
+
+function statusToLabel(status) {
+  if (status === "ok") return "OK";
+  if (status === "warn") return "WARN";
+  if (status === "err") return "ERR";
+  if (status === "idle") return "IDLE";
+  return "--";
+}
+
+function statusToToneClass(status) {
+  if (status === "ok") return "is-ok";
+  if (status === "warn") return "is-warn";
+  if (status === "err") return "is-err";
+  return "";
+}
+
+function renderHealth(health) {
+  currentHealth = health || null;
+  const chzzk = health?.chzzk || { status: "no_tab", message: "치지직 탭 미열림" };
+  const ytm = health?.ytm || { status: "no_tab", message: "유튜브 뮤직 탭 미열림" };
+
+  el.chzzkHealthBadge.textContent = `CHZZK:${statusToLabel(chzzk.status)}`;
+  el.chzzkHealthBadge.className = `badge badge-btn ${statusToBadgeClass(chzzk.status)}`;
+  el.chzzkHealthBadge.title = `치지직: ${chzzk.message || "--"}`;
+
+  el.ytmHealthBadge.textContent = `YTM:${statusToLabel(ytm.status)}`;
+  el.ytmHealthBadge.className = `badge badge-btn ${statusToBadgeClass(ytm.status)}`;
+  el.ytmHealthBadge.title = `YouTube Music: ${ytm.message || "--"}`;
+
+  let summaryText = "탭 대기 중";
+  let summaryClass = "health-summary";
+  if (chzzk.status === "err" || ytm.status === "err") {
+    const parts = [];
+    if (chzzk.status === "err") parts.push(`CHZZK(${(chzzk.missing || []).join(",") || "ERR"})`);
+    if (ytm.status === "err") parts.push(`YTM(${(ytm.missing || []).join(",") || "ERR"})`);
+    summaryText = `점검 필요: ${parts.join(" / ")}`;
+    summaryClass = "health-summary is-err";
+  } else if (ytm.status === "warn") {
+    summaryText = "YTM !노래 가능 · 브리지 일부 미준비";
+    summaryClass = "health-summary is-warn";
+  } else if (chzzk.status === "ok" && ytm.status === "ok") {
+    summaryText = "DOM · 브리지 정상";
+  } else if (chzzk.status === "ok" && ytm.status === "idle") {
+    summaryText = "CHZZK 정상 · YTM 곡 재생 대기";
+  } else if (chzzk.status === "ok") {
+    summaryText = "CHZZK 정상 · YTM 탭 확인";
+  } else if (ytm.status === "ok" || ytm.status === "idle") {
+    summaryText = ytm.status === "ok" ? "YTM 정상 · 치지직 탭 확인" : "YTM 준비됨 · 치지직 탭 확인";
+  } else if (chzzk.status === "idle") {
+    summaryText = "치지직 방송/채팅창 탭 필요";
+  }
+
+  el.healthSummaryText.textContent = summaryText;
+  el.healthSummaryText.className = summaryClass;
+  el.healthSummaryText.title = `CHZZK: ${chzzk.message}\nYTM: ${ytm.message}`;
+
+  // Tab 03 detailed diagnostics
+  el.diagChzzkStatus.textContent = `${statusToLabel(chzzk.status)} · ${chzzk.message || ""}`;
+  el.diagChzzkStatus.className = `diag-val ${statusToToneClass(chzzk.status)}`;
+  if (chzzk.checks) {
+    const c = chzzk.checks;
+    el.diagChzzkItems.textContent =
+      `list:${c.chatList ? "✓" : "✗"} · msg:${c.chatMessageCount ?? 0} · input:${c.chatInput ? "✓" : "✗"} · send:${c.sendButton ? "✓" : "✗"}`;
+  } else {
+    el.diagChzzkItems.textContent = chzzk.tabCount ? "컨텐츠 스크립트 미응답" : "열린 치지직 탭 없음";
+  }
+
+  el.diagYtmStatus.textContent = `${statusToLabel(ytm.status)} · ${ytm.message || ""}`;
+  el.diagYtmStatus.className = `diag-val ${statusToToneClass(ytm.status)}`;
+  if (ytm.checks) {
+    const y = ytm.checks;
+    el.diagYtmItems.textContent =
+      `bar:${y.playerBar ? "✓" : "✗"} · app:${y.ytmApp ? "✓" : "✗"} · api:${y.apiKey ? "✓" : "✗"} · queue:${y.handleCommand ? "✓" : "✗"}`;
+  } else {
+    el.diagYtmItems.textContent = ytm.tabCount ? "YTM 스크립트 미응답" : "열린 YouTube Music 탭 없음";
+  }
+}
+
+function renderRemoteSync(remoteSyncState, manifestVersion = currentManifestVersion) {
+  currentRemoteSync = remoteSyncState || {};
+  if (manifestVersion) {
+    currentManifestVersion = manifestVersion;
+    el.versionCaption.textContent = `v${manifestVersion} · streamer dom responder`;
+    el.diagVersionTag.textContent = `v${manifestVersion}`;
+  }
+
+  const rel = currentRemoteSync.releaseCheck;
+  const dismissed = currentRemoteSync.dismissedVersion;
+  const showBanner = Boolean(
+    rel && rel.hasUpdate && rel.latestVersion && dismissed !== rel.latestVersion
+  );
+
+  el.updateBanner.classList.toggle("hidden", !showBanner);
+  if (showBanner) {
+    el.updateBannerText.textContent = `v${rel.latestVersion} 업데이트 가능 (현재 v${currentManifestVersion})`;
+  }
+
+  if (!rel) {
+    el.diagReleaseStatus.textContent = `현재 v${currentManifestVersion} (미확인)`;
+    el.diagReleaseStatus.className = "diag-val";
+  } else if (rel.error && !rel.latestVersion) {
+    el.diagReleaseStatus.textContent = `확인 실패 (${rel.error})`;
+    el.diagReleaseStatus.className = "diag-val is-warn";
+  } else if (rel.hasUpdate) {
+    el.diagReleaseStatus.textContent = `v${rel.latestVersion} 업데이트 있음`;
+    el.diagReleaseStatus.className = "diag-val is-warn";
+  } else {
+    const timeLabel = formatTimeShort(rel.checkedAt);
+    el.diagReleaseStatus.textContent = `최신 v${rel.latestVersion || currentManifestVersion}${timeLabel ? ` (${timeLabel})` : ""}`;
+    el.diagReleaseStatus.className = "diag-val is-ok";
+  }
+
+  const selSync = currentRemoteSync.selectorSync;
+  if (!selSync) {
+    el.diagSelectorSyncStatus.textContent = "기본값 사용 중";
+    el.diagSelectorSyncStatus.className = "diag-val";
+  } else if (selSync.error) {
+    el.diagSelectorSyncStatus.textContent = `실패 (${selSync.error})`;
+    el.diagSelectorSyncStatus.className = "diag-val is-warn";
+  } else if (selSync.skippedCustom) {
+    el.diagSelectorSyncStatus.textContent = selSync.hasRemoteDiff
+      ? "사용자 지정 유지 (원격 변경 있음)"
+      : "사용자 지정 선택자 사용 중";
+    el.diagSelectorSyncStatus.className = "diag-val is-warn";
+  } else {
+    const timeLabel = formatTimeShort(selSync.checkedAt);
+    el.diagSelectorSyncStatus.textContent = `${selSync.changed ? "갱신됨" : "최신 일치"}${timeLabel ? ` (${timeLabel})` : ""}`;
+    el.diagSelectorSyncStatus.className = "diag-val is-ok";
+  }
+}
+
 function collectDraftSettings() {
   const songCommand = sanitizeTrigger(el.songCommandInput.value, "!노래");
   const srCommand = sanitizeTrigger(el.srCommandInput.value, "!신청곡");
@@ -181,6 +366,8 @@ function collectDraftSettings() {
       el.songEmptyInput.value || "현재 재생 중인 유튜브 뮤직 곡이 없습니다."
     ).trim(),
     replyPrefix: (el.replyPrefixInput.value || "").trim(),
+    autoCheckUpdates: el.autoCheckUpdatesInput.checked,
+    autoSyncSelectors: el.autoSyncSelectorsInput.checked,
     songRequest: {
       enabled: el.srEnabledInput.checked,
       command: srCommand,
@@ -434,26 +621,40 @@ function renderSongQueue(queueState) {
   });
 }
 
+function hydrateSettingsInputs(settings) {
+  if (!settings) return;
+  updateEnabledBadge(settings.enabled);
+  el.songCommandInput.value = settings.songCommand || "!노래";
+  el.cooldownInput.value = settings.cooldownSec ?? 5;
+  el.songTemplateInput.value =
+    settings.songTemplate || "🎵 현재 재생 중: {title} - {artist}";
+  el.songEmptyInput.value =
+    settings.songEmptyMessage || "현재 재생 중인 유튜브 뮤직 곡이 없습니다.";
+  el.replyPrefixInput.value = settings.replyPrefix || "";
+
+  const sr = settings.songRequest || {};
+  el.srEnabledInput.checked = sr.enabled !== false;
+  el.srCommandInput.value = sr.command || "!신청곡";
+  el.srMaxQueueInput.value = sr.maxQueueSize ?? 20;
+  el.srMaxDurInput.value = sr.maxDurationMin ?? 10;
+  el.srDupInput.checked = sr.preventDuplicates !== false;
+
+  el.autoCheckUpdatesInput.checked = settings.autoCheckUpdates !== false;
+  el.autoSyncSelectorsInput.checked = settings.autoSyncSelectors !== false;
+
+  el.selChatList.value = settings.selectors?.chatList || "";
+  el.selChatMessageText.value = settings.selectors?.chatMessageText || "";
+  el.selChatInput.value = settings.selectors?.chatInput || "";
+  el.selSendButton.value = settings.selectors?.sendButton || "";
+  el.builtinSongLabel.textContent = settings.songCommand || "!노래";
+  el.builtinRequestLabel.textContent =
+    sr.enabled !== false ? sr.command || "!신청곡" : `${sr.command || "!신청곡"}(off)`;
+}
+
 async function saveSettings(toastMessage = "설정을 저장했습니다.") {
   if (!currentSettings) return;
   currentSettings = collectDraftSettings();
-
-  // 정제된 값을 UI 입력란에도 반영
-  el.songCommandInput.value = currentSettings.songCommand;
-  el.cooldownInput.value = currentSettings.cooldownSec;
-  el.srEnabledInput.checked = currentSettings.songRequest.enabled;
-  el.srCommandInput.value = currentSettings.songRequest.command;
-  el.srMaxQueueInput.value = currentSettings.songRequest.maxQueueSize;
-  el.srMaxDurInput.value = currentSettings.songRequest.maxDurationMin;
-  el.srDupInput.checked = currentSettings.songRequest.preventDuplicates;
-  el.selChatList.value = currentSettings.selectors.chatList;
-  el.selChatMessageText.value = currentSettings.selectors.chatMessageText;
-  el.selChatInput.value = currentSettings.selectors.chatInput;
-  el.selSendButton.value = currentSettings.selectors.sendButton;
-  el.builtinSongLabel.textContent = currentSettings.songCommand;
-  el.builtinRequestLabel.textContent = currentSettings.songRequest.enabled
-    ? currentSettings.songRequest.command
-    : `${currentSettings.songRequest.command}(off)`;
+  hydrateSettingsInputs(currentSettings);
 
   await chrome.storage.local.set({ settings: currentSettings });
   renderSongQueue(currentQueueState);
@@ -463,14 +664,75 @@ async function saveSettings(toastMessage = "설정을 저장했습니다.") {
 // Tab switching
 for (const tabBtn of el.tabs) {
   tabBtn.addEventListener("click", () => {
-    const target = tabBtn.dataset.tab;
-    for (const b of el.tabs) {
-      const active = b.dataset.tab === target;
-      b.classList.toggle("active", active);
-      b.setAttribute("aria-selected", active ? "true" : "false");
+    switchTab(tabBtn.dataset.tab);
+  });
+}
+
+function triggerHealthRecheck(tryHeal = false) {
+  el.recheckHealthBtn.disabled = true;
+  el.runHealthTabBtn.disabled = true;
+  chrome.runtime.sendMessage({ type: "RUN_HEALTH_CHECK", tryHeal }, (res) => {
+    el.recheckHealthBtn.disabled = false;
+    el.runHealthTabBtn.disabled = false;
+    if (chrome.runtime.lastError || !res?.ok) {
+      showToast("DOM 점검에 실패했습니다.", "err");
+      return;
     }
-    for (const [name, panel] of Object.entries(el.panels)) {
-      panel.classList.toggle("active", name === target);
+    renderHealth(res.health);
+    if (res.remoteSyncState) renderRemoteSync(res.remoteSyncState);
+    if (res.healResult?.changed) {
+      showToast("원격 선택자를 자동 동기화했습니다.");
+    } else {
+      showToast("DOM/브리지 점검 완료");
+    }
+  });
+}
+
+function triggerRemoteSelectorSync() {
+  el.syncSelectorsBtn.disabled = true;
+  el.syncRemoteTabBtn.disabled = true;
+  chrome.runtime.sendMessage({ type: "SYNC_REMOTE_SELECTORS", overwriteCustom: true }, (res) => {
+    el.syncSelectorsBtn.disabled = false;
+    el.syncRemoteTabBtn.disabled = false;
+    if (chrome.runtime.lastError || !res) {
+      showToast("원격 선택자 동기화에 실패했습니다.", "err");
+      return;
+    }
+    if (res.remoteSyncState) renderRemoteSync(res.remoteSyncState);
+    if (res.health) renderHealth(res.health);
+    if (!res.ok) {
+      showToast(`동기화 실패: ${res.error || "네트워크 오류"}`, "err");
+      return;
+    }
+    if (res.selectors && currentSettings) {
+      currentSettings = { ...currentSettings, selectors: res.selectors };
+      hydrateSettingsInputs(currentSettings);
+    }
+    showToast(res.changed ? "최신 selectors.json 적용 완료" : "이미 최신 선택자입니다.");
+  });
+}
+
+function triggerUpdateCheck() {
+  el.checkUpdateTabBtn.disabled = true;
+  chrome.runtime.sendMessage({ type: "CHECK_GITHUB_UPDATE" }, (res) => {
+    el.checkUpdateTabBtn.disabled = false;
+    if (chrome.runtime.lastError || !res) {
+      showToast("업데이트 확인에 실패했습니다.", "err");
+      return;
+    }
+    if (res.remoteSyncState) {
+      renderRemoteSync(res.remoteSyncState);
+    } else if (res.releaseCheck) {
+      renderRemoteSync({ ...(currentRemoteSync || {}), releaseCheck: res.releaseCheck });
+    }
+    if (!res.ok) {
+      showToast(`릴리스 확인 실패 (${res.releaseCheck?.error || "오류"})`, "err");
+      return;
+    }
+    if (res.releaseCheck?.hasUpdate) {
+      showToast(`새 버전 v${res.releaseCheck.latestVersion} 확인됨`);
+    } else {
+      showToast("현재 최신 버전입니다.");
     }
   });
 }
@@ -597,6 +859,16 @@ el.enabledToggle.addEventListener("change", () => {
   updateEnabledBadge(el.enabledToggle.checked);
   saveSettings(el.enabledToggle.checked ? "봇 활성화됨" : "봇 일시정지됨");
 });
+el.autoCheckUpdatesInput.addEventListener("change", () => {
+  saveSettings(
+    el.autoCheckUpdatesInput.checked ? "업데이트 자동 확인 켜짐" : "업데이트 자동 확인 꺼짐"
+  );
+});
+el.autoSyncSelectorsInput.addEventListener("change", () => {
+  saveSettings(
+    el.autoSyncSelectorsInput.checked ? "선택자 자동 동기화 켜짐" : "선택자 자동 동기화 꺼짐"
+  );
+});
 
 el.resetSelectorsBtn.addEventListener("click", async () => {
   if (!defaultSelectors) return;
@@ -605,6 +877,34 @@ el.resetSelectorsBtn.addEventListener("click", async () => {
   el.selChatInput.value = defaultSelectors.chatInput;
   el.selSendButton.value = defaultSelectors.sendButton;
   await saveSettings("DOM 선택자를 기본값으로 복원했습니다.");
+});
+
+el.chzzkHealthBadge.addEventListener("click", () => switchTab("settings"));
+el.ytmHealthBadge.addEventListener("click", () => switchTab("settings"));
+el.recheckHealthBtn.addEventListener("click", () => triggerHealthRecheck(true));
+el.runHealthTabBtn.addEventListener("click", () => triggerHealthRecheck(true));
+el.syncSelectorsBtn.addEventListener("click", triggerRemoteSelectorSync);
+el.syncRemoteTabBtn.addEventListener("click", triggerRemoteSelectorSync);
+el.checkUpdateTabBtn.addEventListener("click", triggerUpdateCheck);
+
+el.openReleaseBtn.addEventListener("click", () => {
+  const rel = currentRemoteSync?.releaseCheck;
+  const targetUrl = rel?.releaseUrl || rel?.downloadUrl || "https://github.com/azestkingscrown/ytm-chzzk/releases";
+  if (typeof chrome.tabs?.create === "function") {
+    chrome.tabs.create({ url: targetUrl });
+  } else {
+    window.open(targetUrl, "_blank", "noopener");
+  }
+});
+
+el.dismissUpdateBtn.addEventListener("click", () => {
+  const version = currentRemoteSync?.releaseCheck?.latestVersion || "";
+  el.updateBanner.classList.add("hidden");
+  chrome.runtime.sendMessage({ type: "DISMISS_UPDATE_BANNER", version }, (res) => {
+    if (!chrome.runtime.lastError && res?.remoteSyncState) {
+      renderRemoteSync(res.remoteSyncState);
+    }
+  });
 });
 
 el.testSongBtn.addEventListener("click", () => {
@@ -620,6 +920,14 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (changes.songQueueState) {
     renderSongQueue(changes.songQueueState.newValue || { dispatched: null, waiting: [] });
   }
+  if (changes.remoteSyncState) {
+    renderRemoteSync(changes.remoteSyncState.newValue || null);
+  }
+  if (changes.settings?.newValue) {
+    currentSettings = changes.settings.newValue;
+    hydrateSettingsInputs(currentSettings);
+    renderCommands();
+  }
 });
 
 chrome.runtime.sendMessage({ type: "GET_STATE" }, (res) => {
@@ -630,29 +938,11 @@ chrome.runtime.sendMessage({ type: "GET_STATE" }, (res) => {
   currentSettings = res.settings;
   defaultSelectors = res.defaultSelectors || res.settings.selectors;
 
-  updateEnabledBadge(currentSettings.enabled);
-  el.songCommandInput.value = currentSettings.songCommand || "!노래";
-  el.cooldownInput.value = currentSettings.cooldownSec ?? 5;
-  el.songTemplateInput.value =
-    currentSettings.songTemplate || "🎵 현재 재생 중: {title} - {artist}";
-  el.songEmptyInput.value =
-    currentSettings.songEmptyMessage || "현재 재생 중인 유튜브 뮤직 곡이 없습니다.";
-  el.replyPrefixInput.value = currentSettings.replyPrefix || "";
-
-  const sr = currentSettings.songRequest || {};
-  el.srEnabledInput.checked = sr.enabled !== false;
-  el.srCommandInput.value = sr.command || "!신청곡";
-  el.srMaxQueueInput.value = sr.maxQueueSize ?? 20;
-  el.srMaxDurInput.value = sr.maxDurationMin ?? 10;
-  el.srDupInput.checked = sr.preventDuplicates !== false;
-
-  el.selChatList.value = currentSettings.selectors?.chatList || "";
-  el.selChatMessageText.value = currentSettings.selectors?.chatMessageText || "";
-  el.selChatInput.value = currentSettings.selectors?.chatInput || "";
-  el.selSendButton.value = currentSettings.selectors?.sendButton || "";
-
+  hydrateSettingsInputs(currentSettings);
   renderNowPlaying(res.nowPlaying);
   renderCommands();
   renderSongQueue(res.songQueueState);
+  renderHealth(res.health);
+  renderRemoteSync(res.remoteSyncState, res.manifestVersion);
   updateCharCount();
 });

@@ -1,0 +1,151 @@
+name: DOM & Extension Healthcheck
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Daily check at 04:17 UTC (13:17 KST)
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  static-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright
+          playwright install chromium
+
+      - name: Run static and fixture DOM healthcheck
+        run: python scripts/dom_healthcheck.py --mode static --report static-healthcheck.md
+
+      - name: Upload static report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: static-healthcheck-report
+          path: static-healthcheck.md
+
+  live-dom-healthcheck:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: static-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Playwright Chromium
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright
+          playwright install --with-deps chromium
+
+      - name: Run live YouTube Music & Chzzk DOM healthcheck
+        id: live_check
+        continue-on-error: true
+        run: python scripts/dom_healthcheck.py --mode live --report healthcheck-report.md
+
+      - name: Upload live healthcheck report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-healthcheck-report
+          path: healthcheck-report.md
+
+      - name: Open or close GitHub Issue on status change
+        if: always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require("fs");
+            const report = fs.existsSync("healthcheck-report.md")
+              ? fs.readFileSync("healthcheck-report.md", "utf8")
+              : "Healthcheck report was not generated.";
+            const failed = "${{ steps.live_check.outcome }}" !== "success";
+            const label = "dom-healthcheck";
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            try {
+              await github.rest.issues.getLabel({ ...context.repo, name: label });
+            } catch {
+              await github.rest.issues.createLabel({
+                ...context.repo,
+                name: label,
+                color: "d93f0b",
+                description: "Automated Chzzk/YouTube Music DOM healthcheck alerts"
+              });
+            }
+
+            const { data: openIssues } = await github.rest.issues.listForRepo({
+              ...context.repo,
+              state: "open",
+              labels: label
+            });
+
+            if (failed) {
+              const body = [
+                report,
+                "",
+                `Workflow run: ${runUrl}`,
+                "",
+                "- 치지직 CSS 선택자 변경이면 루트 `selectors.json` 수정 후 `main`에 푸시하면 사용자 확장프로그램에서 재설치 없이 동기화됩니다.",
+                "- YouTube Music API/브리지 변경이면 패치 후 새 GitHub Release(`chzzk-ytm-chatbot-extension.zip`)를 배포해 주세요."
+              ].join("\n");
+
+              if (openIssues.length > 0) {
+                await github.rest.issues.createComment({
+                  ...context.repo,
+                  issue_number: openIssues[0].number,
+                  body: `재점검에서도 오류가 계속 감지되었습니다.\n\n${body}`
+                });
+              } else {
+                await github.rest.issues.create({
+                  ...context.repo,
+                  title: "[DOM Healthcheck] 치지직 / YouTube Music DOM 변경 감지",
+                  body,
+                  labels: [label]
+                });
+              }
+            } else if (openIssues.length > 0) {
+              for (const issue of openIssues) {
+                await github.rest.issues.createComment({
+                  ...context.repo,
+                  issue_number: issue.number,
+                  body: `DOM 헬스체크가 정상으로 복구되어 이슈를 닫습니다.\n\n${report}\n\nRun: ${runUrl}`
+                });
+                await github.rest.issues.update({
+                  ...context.repo,
+                  issue_number: issue.number,
+                  state: "closed"
+                });
+              }
+            }
+
+      - name: Propagate healthcheck failure
+        if: steps.live_check.outcome != 'success'
+        run: exit 1

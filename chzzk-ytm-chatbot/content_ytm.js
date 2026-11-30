@@ -240,6 +240,70 @@
       callBridge("GET_QUEUE_STATE", {}, 2000).then(sendResponse);
       return true;
     }
+
+    if (msg.type === "YTM_HEALTH_CHECK") {
+      const playerBar = Boolean(document.querySelector("ytmusic-player-bar"));
+      const domInfo = readFromDom();
+      const msInfo = readFromMediaSession();
+      const mediaSession = Boolean(msInfo?.title);
+
+      callBridge("GET_HEALTH", {}, 900).then((bridge) => {
+        const bridgeConnected = Boolean(bridge && bridge.ok);
+        const ytmApp = Boolean(bridge?.ytmApp);
+        const appState = Boolean(bridge?.appState);
+        const apiKey = Boolean(bridge?.apiKey);
+        const innertubeContext = Boolean(bridge?.innertubeContext);
+        const handleCommand = Boolean(bridge?.handleCommand);
+
+        const playbackReady = Boolean(playerBar || mediaSession || domInfo?.title);
+        const requestReady = Boolean(
+          bridgeConnected && ytmApp && apiKey && innertubeContext && handleCommand
+        );
+        const onWatchPage = location.pathname.startsWith("/watch");
+
+        const missing = [];
+        if (!playerBar && !mediaSession && onWatchPage) missing.push("playerBar");
+        if (!bridgeConnected) {
+          missing.push("bridge");
+        } else {
+          if (!ytmApp) missing.push("ytmusicApp");
+          if (!apiKey || !innertubeContext) missing.push("innertubeConfig");
+          if (!handleCommand) missing.push("handleCommand");
+        }
+
+        let status;
+        if (playbackReady && requestReady) {
+          status = "ok";
+        } else if (!playbackReady && requestReady && !onWatchPage) {
+          status = "idle";
+        } else if (playbackReady) {
+          status = "warn";
+        } else {
+          status = "err";
+        }
+
+        sendResponse({
+          ok: status === "ok",
+          status,
+          playbackReady,
+          requestReady,
+          checks: {
+            playerBar,
+            mediaSession,
+            domTrack: Boolean(domInfo?.title),
+            bridgeConnected,
+            ytmApp,
+            appState,
+            apiKey,
+            innertubeContext,
+            handleCommand
+          },
+          missing,
+          checkedAt: Date.now()
+        });
+      });
+      return true;
+    }
   });
 
   if (document.readyState === "loading") {

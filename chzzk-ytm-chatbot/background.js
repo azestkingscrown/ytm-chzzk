@@ -1,4 +1,13 @@
 const NOW_PLAYING_TTL_MS = 1000 * 60 * 15;
+const EXTENSION_VERSION = chrome.runtime?.getManifest?.()?.version || "1.3.0";
+const GITHUB_OWNER = "azestkingscrown";
+const GITHUB_REPO = "ytm-chzzk";
+const GITHUB_RELEASES_API = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
+const GITHUB_RELEASES_PAGE = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases`;
+const REMOTE_SELECTORS_URL = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/main/selectors.json`;
+const REMOTE_CHECK_TTL_MS = 1000 * 60 * 60 * 6;
+const ERROR_RETRY_COOLDOWN_MS = 1000 * 60 * 15;
+const REMOTE_FETCH_TIMEOUT_MS = 5000;
 
 const DEFAULT_SETTINGS = {
   enabled: true,
@@ -7,6 +16,8 @@ const DEFAULT_SETTINGS = {
   songTemplate: "🎵 현재 재생 중: {title} - {artist}",
   songEmptyMessage: "현재 재생 중인 유튜브 뮤직 곡이 없습니다.",
   replyPrefix: "",
+  autoCheckUpdates: true,
+  autoSyncSelectors: true,
   songRequest: {
     enabled: true,
     command: "!신청곡",
@@ -136,12 +147,139 @@ function normalizeSettings(raw) {
       String(base.songEmptyMessage || DEFAULT_SETTINGS.songEmptyMessage).trim() ||
       DEFAULT_SETTINGS.songEmptyMessage,
     replyPrefix: String(base.replyPrefix || "").trim(),
+    autoCheckUpdates:
+      base.autoCheckUpdates !== undefined ? Boolean(base.autoCheckUpdates) : true,
+    autoSyncSelectors:
+      base.autoSyncSelectors !== undefined ? Boolean(base.autoSyncSelectors) : true,
     songRequest: normalizeSongRequestConfig(base.songRequest),
     commands:
       base.commands && typeof base.commands === "object"
         ? normalizeCommandsMap(base.commands)
         : normalizeCommandsMap(DEFAULT_SETTINGS.commands),
     selectors: sanitizeSelectors(base.selectors)
+  };
+}
+
+function normalizeRemoteSyncState(raw) {
+  const r = raw && typeof raw === "object" ? raw : {};
+  return {
+    releaseCheck: r.releaseCheck && typeof r.releaseCheck === "object" ? r.releaseCheck : null,
+    selectorSync: r.selectorSync && typeof r.selectorSync === "object" ? r.selectorSync : null,
+    lastAppliedSelectors:
+      r.lastAppliedSelectors && typeof r.lastAppliedSelectors === "object"
+        ? sanitizeSelectors(r.lastAppliedSelectors)
+        : null,
+    dismissedVersion: String(r.dismissedVersion || ""),
+    lastErrorHealAt: Number(r.lastErrorHealAt) || 0
+  };
+}
+
+async function getRemoteSyncState() {
+  const data = await chrome.storage.local.get("remoteSyncState");
+  return normalizeRemoteSyncState(data.remoteSyncState);
+}
+
+async function saveRemoteSyncState(next) {
+  const normalized = normalizeRemoteSyncState(next);
+  await chrome.storage.local.set({ remoteSyncState: normalized });
+  return normalized;
+}
+
+function compareVersions(rawA, rawB) {
+  const parse = (raw) => {
+    const clean = String(raw || "").trim().replace(/^v/i, "").split("+")[0];
+    if (!clean) return null;
+    const [coreStr, preStr = ""] = clean.split("-", 2);
+    const core = coreStr.split(".").map((n) => {
+      const parsed = Number.parseInt(n, 10);
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    });
+    while (core.length < 3) core.push(0);
+    return { core, pre: preStr };
+  };
+
+  const a = parse(rawA);
+  const b = parse(rawB);
+  if (!a || !b) return 0;
+
+  const maxLen = Math.max(a.core.length, b.core.length);
+  for (let i = 0; i < maxLen; i++) {
+    const da = a.core[i] || 0;
+    const db = b.core[i] || 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+
+  if (!a.pre && b.pre) return 1;
+  if (a.pre && !b.pre) return -1;
+  if (a.pre && b.pre && a.pre !== b.pre) {
+    return a.pre > b.pre ? 1 : -1;
+  }
+  return 0;
+}
+
+function selectorsEqual(a, b) {
+  if (!a || !b) return false;
+  return Object.keys(DEFAULT_SETTINGS.selectors).every(
+    (k) => String(a[k] || "").trim() === String(b[k] || "").trim()
+  );
+}
+
+function hasBalancedSelectorSyntax(raw) {
+  const s = String(raw || "").trim();
+  if (!s || s.length > 500 || /[<\n\r]/.test(s)) return false;
+  let square = 0;
+  let paren = 0;
+  let quote = "";
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (quote) {
+      if (ch === "\\" && i + 1 < s.length) {
+        i++;
+        continue;
+      }
+      if (ch === quote) quote = "";
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === "[") {
+      square++;
+    } else if (ch === "]") {
+      if (--square < 0) return false;
+    } else if (ch === "(") {
+      paren++;
+    } else if (ch === ")") {
+      if (--paren < 0) return false;
+    }
+  }
+  return !quote && square === 0 && paren === 0;
+}
+
+function parseRemoteSelectorsPayload(payload) {
+  if (!payload || typeof payload !== "object") {
+    return { ok: false, error: "INVALID_PAYLOAD" };
+  }
+  const sourceObj =
+    payload.chzzk && typeof payload.chzzk === "object"
+      ? payload.chzzk
+      : payload.selectors && typeof payload.selectors === "object"
+        ? payload.selectors
+        : payload;
+
+  const next = {};
+  for (const key of Object.keys(DEFAULT_SETTINGS.selectors)) {
+    const val = String(sourceObj?.[key] || "").trim();
+    if (!hasBalancedSelectorSyntax(val)) {
+      return { ok: false, error: `INVALID_SELECTOR_${key}` };
+    }
+    next[key] = val;
+  }
+  return {
+    ok: true,
+    selectors: next,
+    updatedAt: String(payload.updatedAt || ""),
+    notes: String(payload.notes || "")
   };
 }
 
@@ -154,14 +292,28 @@ function normalizeQueueState(raw) {
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
-  const existing = await chrome.storage.local.get(["settings", "songQueueState"]);
+  const existing = await chrome.storage.local.get([
+    "settings",
+    "songQueueState",
+    "remoteSyncState"
+  ]);
   const nextSettings = normalizeSettings(existing.settings);
   const nextQueue = normalizeQueueState(existing.songQueueState);
+  const nextRemote = normalizeRemoteSyncState(existing.remoteSyncState);
   await chrome.storage.local.set({
     settings: nextSettings,
-    songQueueState: nextQueue
+    songQueueState: nextQueue,
+    remoteSyncState: nextRemote
   });
 });
+
+if (chrome.runtime?.onStartup?.addListener) {
+  chrome.runtime.onStartup.addListener(() => {
+    getSettings()
+      .then((settings) => maybeRefreshRemoteInBackground(settings, null))
+      .catch(() => {});
+  });
+}
 
 async function getSettings() {
   const data = await chrome.storage.local.get("settings");
@@ -233,6 +385,386 @@ async function getYtmTabs() {
     return Array.isArray(tabs) ? tabs.filter((t) => Boolean(t?.id)) : [];
   } catch {
     return [];
+  }
+}
+
+async function getChzzkTabs() {
+  if (typeof chrome.tabs?.query !== "function") return [];
+  try {
+    const tabs = await chrome.tabs.query({
+      url: ["https://chzzk.naver.com/*", "https://studio.chzzk.naver.com/*"]
+    });
+    return Array.isArray(tabs) ? tabs.filter((t) => Boolean(t?.id)) : [];
+  } catch {
+    return [];
+  }
+}
+
+let inFlightReleaseCheck = null;
+let inFlightSelectorSync = null;
+
+async function fetchJsonWithTimeout(url, headers = {}, timeoutMs = REMOTE_FETCH_TIMEOUT_MS) {
+  if (typeof fetch !== "function") {
+    return { ok: false, status: 0, data: null, error: "FETCH_UNAVAILABLE" };
+  }
+  const hasAbort = typeof AbortController === "function";
+  const controller = hasAbort ? new AbortController() : null;
+  let timer = null;
+  if (controller) {
+    timer = setTimeout(() => {
+      try {
+        controller.abort();
+      } catch {
+        // ignore
+      }
+    }, timeoutMs);
+  }
+  try {
+    const resp = await fetch(url, {
+      method: "GET",
+      headers,
+      cache: "no-store",
+      ...(controller ? { signal: controller.signal } : {})
+    });
+    if (!resp || !resp.ok) {
+      return { ok: false, status: resp?.status || 0, data: null, error: `HTTP_${resp?.status || 0}` };
+    }
+    const data = await resp.json();
+    return { ok: true, status: resp.status, data, error: "" };
+  } catch (err) {
+    return { ok: false, status: 0, data: null, error: String(err?.message || err || "FETCH_ERR") };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function checkLatestRelease({ force = false } = {}) {
+  if (inFlightReleaseCheck) return inFlightReleaseCheck;
+
+  inFlightReleaseCheck = (async () => {
+    const state = await getRemoteSyncState();
+    const prev = state.releaseCheck;
+    const now = Date.now();
+    const lastCheckedAt = Number(prev?.checkedAt) || 0;
+    const lastAttemptAt = Number(prev?.lastAttemptAt || prev?.checkedAt) || 0;
+
+    if (!force && prev) {
+      if (lastCheckedAt && now - lastCheckedAt < REMOTE_CHECK_TTL_MS && !prev.error) {
+        return prev;
+      }
+      if (lastAttemptAt && now - lastAttemptAt < ERROR_RETRY_COOLDOWN_MS) {
+        return prev;
+      }
+    }
+
+    const res = await fetchJsonWithTimeout(GITHUB_RELEASES_API, {
+      Accept: "application/vnd.github+json"
+    });
+
+    let nextReleaseCheck;
+    if (!res.ok || !res.data?.tag_name) {
+      nextReleaseCheck = {
+        ...(prev || {}),
+        currentVersion: EXTENSION_VERSION,
+        latestVersion: prev?.latestVersion || "",
+        hasUpdate: prev?.latestVersion
+          ? compareVersions(prev.latestVersion, EXTENSION_VERSION) > 0
+          : false,
+        releaseUrl: prev?.releaseUrl || GITHUB_RELEASES_PAGE,
+        downloadUrl: prev?.downloadUrl || prev?.releaseUrl || GITHUB_RELEASES_PAGE,
+        releaseName: prev?.releaseName || "",
+        publishedAt: prev?.publishedAt || "",
+        checkedAt: prev?.checkedAt || 0,
+        lastAttemptAt: now,
+        error: res.error || "RELEASE_CHECK_FAILED"
+      };
+    } else {
+      const release = res.data;
+      const rawTag = String(release.tag_name || "").trim();
+      const latestVersion = rawTag.replace(/^v/i, "");
+      const assets = Array.isArray(release.assets) ? release.assets : [];
+      const zipAsset = assets.find((a) => String(a?.name || "").endsWith(".zip"));
+      const releaseUrl = String(release.html_url || GITHUB_RELEASES_PAGE);
+      const downloadUrl = String(zipAsset?.browser_download_url || releaseUrl);
+      const hasUpdate = Boolean(latestVersion && compareVersions(latestVersion, EXTENSION_VERSION) > 0);
+
+      nextReleaseCheck = {
+        currentVersion: EXTENSION_VERSION,
+        latestTag: rawTag,
+        latestVersion,
+        hasUpdate,
+        releaseUrl,
+        downloadUrl,
+        releaseName: String(release.name || rawTag),
+        publishedAt: String(release.published_at || ""),
+        checkedAt: now,
+        lastAttemptAt: now,
+        error: ""
+      };
+    }
+
+    await saveRemoteSyncState({
+      ...state,
+      releaseCheck: nextReleaseCheck
+    });
+    return nextReleaseCheck;
+  })().finally(() => {
+    inFlightReleaseCheck = null;
+  });
+
+  return inFlightReleaseCheck;
+}
+
+async function syncRemoteSelectors({ force = false, overwriteCustom = false } = {}) {
+  if (inFlightSelectorSync) return inFlightSelectorSync;
+
+  inFlightSelectorSync = (async () => {
+    const [state, settings] = await Promise.all([getRemoteSyncState(), getSettings()]);
+    const prev = state.selectorSync;
+    const now = Date.now();
+    const lastCheckedAt = Number(prev?.checkedAt) || 0;
+    const lastAttemptAt = Number(prev?.lastAttemptAt || prev?.checkedAt) || 0;
+
+    if (!force && prev) {
+      if (lastCheckedAt && now - lastCheckedAt < REMOTE_CHECK_TTL_MS && !prev.error) {
+        return { ok: true, cached: true, selectorSync: prev, selectors: settings.selectors };
+      }
+      if (lastAttemptAt && now - lastAttemptAt < ERROR_RETRY_COOLDOWN_MS) {
+        return { ok: !prev.error, cached: true, selectorSync: prev, selectors: settings.selectors };
+      }
+    }
+
+    const res = await fetchJsonWithTimeout(REMOTE_SELECTORS_URL, {
+      Accept: "application/json"
+    });
+    if (!res.ok) {
+      const errSync = {
+        ...(prev || {}),
+        checkedAt: prev?.checkedAt || 0,
+        lastAttemptAt: now,
+        applied: Boolean(prev?.applied),
+        changed: false,
+        skippedCustom: false,
+        error: res.error || "SELECTOR_FETCH_FAILED"
+      };
+      await saveRemoteSyncState({ ...state, selectorSync: errSync });
+      return { ok: false, selectorSync: errSync, selectors: settings.selectors, error: errSync.error };
+    }
+
+    const parsed = parseRemoteSelectorsPayload(res.data);
+    if (!parsed.ok) {
+      const errSync = {
+        ...(prev || {}),
+        checkedAt: prev?.checkedAt || 0,
+        lastAttemptAt: now,
+        applied: false,
+        changed: false,
+        skippedCustom: false,
+        error: parsed.error
+      };
+      await saveRemoteSyncState({ ...state, selectorSync: errSync });
+      return { ok: false, selectorSync: errSync, selectors: settings.selectors, error: errSync.error };
+    }
+
+    const cur = settings.selectors;
+    const isDefault = selectorsEqual(cur, DEFAULT_SETTINGS.selectors);
+    const isLastApplied = Boolean(
+      state.lastAppliedSelectors && selectorsEqual(cur, state.lastAppliedSelectors)
+    );
+    const isCustomized = !isDefault && !isLastApplied;
+    const remoteDiffers = !selectorsEqual(cur, parsed.selectors);
+
+    if (!overwriteCustom && isCustomized) {
+      const skippedSync = {
+        checkedAt: now,
+        lastAttemptAt: now,
+        applied: false,
+        changed: false,
+        skippedCustom: true,
+        hasRemoteDiff: remoteDiffers,
+        remoteUpdatedAt: parsed.updatedAt,
+        error: ""
+      };
+      await saveRemoteSyncState({ ...state, selectorSync: skippedSync });
+      return {
+        ok: true,
+        applied: false,
+        skippedCustom: true,
+        changed: false,
+        selectorSync: skippedSync,
+        selectors: cur
+      };
+    }
+
+    let nextSettings = settings;
+    if (remoteDiffers || overwriteCustom) {
+      nextSettings = normalizeSettings({
+        ...settings,
+        selectors: parsed.selectors
+      });
+      await chrome.storage.local.set({ settings: nextSettings });
+    }
+
+    const nextSync = {
+      checkedAt: now,
+      lastAttemptAt: now,
+      applied: true,
+      changed: remoteDiffers,
+      skippedCustom: false,
+      hasRemoteDiff: false,
+      remoteUpdatedAt: parsed.updatedAt,
+      error: ""
+    };
+    await saveRemoteSyncState({
+      ...state,
+      selectorSync: nextSync,
+      lastAppliedSelectors: parsed.selectors
+    });
+    return {
+      ok: true,
+      applied: true,
+      changed: remoteDiffers,
+      skippedCustom: false,
+      selectorSync: nextSync,
+      selectors: nextSettings.selectors
+    };
+  })().finally(() => {
+    inFlightSelectorSync = null;
+  });
+
+  return inFlightSelectorSync;
+}
+
+async function collectSystemHealth() {
+  const checkedAt = Date.now();
+  if (typeof chrome.tabs?.query !== "function") {
+    return {
+      chzzk: { status: "no_tab", tabCount: 0, checks: null, missing: [], message: "치지직 탭 미열림" },
+      ytm: { status: "no_tab", tabCount: 0, checks: null, missing: [], message: "유튜브 뮤직 탭 미열림" },
+      checkedAt
+    };
+  }
+
+  const [rawChzzkTabs, rawYtmTabs] = await Promise.all([getChzzkTabs(), getYtmTabs()]);
+  const sortActiveFirst = (list) =>
+    [...list].sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)));
+
+  const chzzkTabs = sortActiveFirst(rawChzzkTabs);
+  const ytmTabs = sortActiveFirst(rawYtmTabs);
+
+  const checkChzzk = async () => {
+    if (chzzkTabs.length === 0) {
+      return {
+        status: "no_tab",
+        tabCount: 0,
+        checks: null,
+        missing: [],
+        message: "치지직 탭이 열려 있지 않습니다."
+      };
+    }
+    const responses = await Promise.all(
+      chzzkTabs.slice(0, 3).map((tab) => sendToTab(tab.id, { type: "CHZZK_HEALTH_CHECK" }, 700))
+    );
+    const valid = responses.filter(Boolean);
+    if (valid.length === 0) {
+      return {
+        status: "err",
+        tabCount: chzzkTabs.length,
+        checks: null,
+        missing: ["contentScript"],
+        message: "치지직 탭 응답 없음 (새로고침 필요)"
+      };
+    }
+    const picked =
+      valid.find((r) => r.status === "ok") ||
+      valid.find((r) => r.status === "err") ||
+      valid[0];
+    const missing = Array.isArray(picked.missing) ? picked.missing : [];
+    const message =
+      picked.status === "ok"
+        ? `정상 (메시지 ${picked.checks?.chatMessageCount ?? 0}개 감지)`
+        : picked.status === "idle"
+          ? "채팅 페이지 대기 중 (방송/스튜디오 탭 필요)"
+          : `DOM 요소 누락: ${missing.join(", ")}`;
+    return {
+      status: picked.status,
+      tabCount: chzzkTabs.length,
+      url: picked.url || "",
+      checks: picked.checks || null,
+      missing,
+      message
+    };
+  };
+
+  const checkYtm = async () => {
+    if (ytmTabs.length === 0) {
+      return {
+        status: "no_tab",
+        tabCount: 0,
+        checks: null,
+        missing: [],
+        message: "YouTube Music 탭이 열려 있지 않습니다."
+      };
+    }
+    const responses = await Promise.all(
+      ytmTabs.slice(0, 3).map((tab) => sendToTab(tab.id, { type: "YTM_HEALTH_CHECK" }, 1000))
+    );
+    const valid = responses.filter(Boolean);
+    if (valid.length === 0) {
+      return {
+        status: "err",
+        tabCount: ytmTabs.length,
+        checks: null,
+        missing: ["contentScript"],
+        message: "YTM 탭 응답 없음 (새로고침 필요)"
+      };
+    }
+    const picked =
+      valid.find((r) => r.status === "ok") ||
+      valid.find((r) => r.status === "idle") ||
+      valid.find((r) => r.status === "warn") ||
+      valid[0];
+    const missing = Array.isArray(picked.missing) ? picked.missing : [];
+    const message =
+      picked.status === "ok"
+        ? "정상 (!노래 · !신청곡 브리지 준비됨)"
+        : picked.status === "idle"
+          ? "곡 재생 대기 중 (!신청곡 준비됨)"
+          : picked.status === "warn"
+            ? `일부 미준비 (${missing.join(", ")}) — !노래 가능`
+            : `YTM DOM/브리지 오류: ${missing.join(", ")}`;
+    return {
+      status: picked.status,
+      tabCount: ytmTabs.length,
+      checks: picked.checks || null,
+      missing,
+      message
+    };
+  };
+
+  const [chzzk, ytm] = await Promise.all([checkChzzk(), checkYtm()]);
+  return { chzzk, ytm, checkedAt };
+}
+
+function maybeRefreshRemoteInBackground(settings, health) {
+  if (typeof fetch !== "function") return;
+  if (settings?.autoCheckUpdates) {
+    checkLatestRelease({ force: false }).catch(() => {});
+  }
+  if (settings?.autoSyncSelectors) {
+    if (health?.chzzk?.status === "err") {
+      getRemoteSyncState()
+        .then(async (state) => {
+          const now = Date.now();
+          if (now - (Number(state.lastErrorHealAt) || 0) >= ERROR_RETRY_COOLDOWN_MS) {
+            await saveRemoteSyncState({ ...state, lastErrorHealAt: now });
+            await syncRemoteSelectors({ force: true });
+          }
+        })
+        .catch(() => {});
+    } else {
+      syncRemoteSelectors({ force: false }).catch(() => {});
+    }
   }
 }
 
@@ -785,19 +1317,94 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     Promise.all([
       getSettings(),
       chrome.storage.local.get("nowPlaying"),
-      getQueueState()
+      getQueueState(),
+      getRemoteSyncState(),
+      collectSystemHealth()
     ])
-      .then(async ([settings, storage, songQueueState]) => {
+      .then(async ([settings, storage, songQueueState, remoteSyncState, health]) => {
         const refreshed = await refreshNowPlayingFromYtmTabs(storage.nowPlaying || null);
         sendResponse({
           settings,
           nowPlaying: refreshed,
           isNowPlayingFresh: isNowPlayingFresh(refreshed),
           songQueueState,
-          defaultSelectors: DEFAULT_SETTINGS.selectors
+          defaultSelectors: DEFAULT_SETTINGS.selectors,
+          health,
+          remoteSyncState,
+          manifestVersion: EXTENSION_VERSION
         });
+        maybeRefreshRemoteInBackground(settings, health);
       })
       .catch((err) => sendResponse({ error: String(err) }));
+    return true;
+  }
+
+  if (msg.type === "RUN_HEALTH_CHECK") {
+    Promise.all([getSettings(), collectSystemHealth()])
+      .then(async ([settings, initialHealth]) => {
+        let health = initialHealth;
+        let healResult = null;
+        if (health?.chzzk?.status === "err" && msg.tryHeal && settings.autoSyncSelectors) {
+          healResult = await syncRemoteSelectors({ force: true, overwriteCustom: false });
+          if (healResult?.changed) {
+            await new Promise((r) => setTimeout(r, 80));
+            health = await collectSystemHealth();
+          }
+        }
+        const remoteSyncState = await getRemoteSyncState();
+        sendResponse({ ok: true, health, remoteSyncState, healResult });
+      })
+      .catch((err) => sendResponse({ ok: false, error: String(err) }));
+    return true;
+  }
+
+  if (msg.type === "CHECK_GITHUB_UPDATE") {
+    checkLatestRelease({ force: true })
+      .then(async (releaseCheck) => {
+        const remoteSyncState = await getRemoteSyncState();
+        sendResponse({
+          ok: !releaseCheck.error,
+          releaseCheck,
+          remoteSyncState
+        });
+      })
+      .catch((err) => sendResponse({ ok: false, error: String(err) }));
+    return true;
+  }
+
+  if (msg.type === "SYNC_REMOTE_SELECTORS") {
+    syncRemoteSelectors({
+      force: true,
+      overwriteCustom: msg.overwriteCustom !== undefined ? Boolean(msg.overwriteCustom) : true
+    })
+      .then(async (syncRes) => {
+        if (syncRes?.changed) {
+          await new Promise((r) => setTimeout(r, 80));
+        }
+        const [health, remoteSyncState] = await Promise.all([
+          collectSystemHealth(),
+          getRemoteSyncState()
+        ]);
+        sendResponse({
+          ...syncRes,
+          health,
+          remoteSyncState
+        });
+      })
+      .catch((err) => sendResponse({ ok: false, error: String(err) }));
+    return true;
+  }
+
+  if (msg.type === "DISMISS_UPDATE_BANNER") {
+    getRemoteSyncState()
+      .then((state) =>
+        saveRemoteSyncState({
+          ...state,
+          dismissedVersion: String(msg.version || "")
+        })
+      )
+      .then((remoteSyncState) => sendResponse({ ok: true, remoteSyncState }))
+      .catch((err) => sendResponse({ ok: false, error: String(err) }));
     return true;
   }
 });

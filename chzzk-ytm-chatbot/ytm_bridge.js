@@ -242,6 +242,37 @@
     return { ok: true, queue: getQueueSnapshot() };
   }
 
+  function getBridgeHealth() {
+    const playerBar = Boolean(document.querySelector("ytmusic-player-bar"));
+    const app = document.querySelector("ytmusic-app");
+    const ytmApp = Boolean(app);
+    const appState = typeof app?.getState === "function";
+    const apiKey = Boolean(window.ytcfg?.get?.("INNERTUBE_API_KEY"));
+    const innertubeContext = Boolean(window.ytcfg?.get?.("INNERTUBE_CONTEXT"));
+    let handleCommand = false;
+    try {
+      const proto = customElements?.get?.("ytmusic-menu-service-item-renderer")?.prototype;
+      if (typeof proto?.handleCommand === "function") {
+        handleCommand = true;
+      } else {
+        const probe = document.createElement("ytmusic-menu-service-item-renderer");
+        handleCommand = typeof probe?.handleCommand === "function";
+      }
+    } catch {
+      handleCommand = false;
+    }
+    return {
+      ok: true,
+      playerBar,
+      ytmApp,
+      appState,
+      apiKey,
+      innertubeContext,
+      handleCommand,
+      checkedAt: Date.now()
+    };
+  }
+
   function reply(requestId, data) {
     window.dispatchEvent(
       new CustomEvent(RES_EVENT, {
@@ -256,6 +287,10 @@
     const { requestId, action, payload } = detail;
 
     try {
+      if (action === "GET_HEALTH") {
+        reply(requestId, getBridgeHealth());
+        return;
+      }
       if (action === "GET_QUEUE_STATE") {
         reply(requestId, getQueueSnapshot());
         return;

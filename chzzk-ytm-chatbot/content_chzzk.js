@@ -448,11 +448,73 @@
     console.info(LOG_PREFIX, "치지직 채팅창 감시를 시작했습니다.");
   }
 
-  // 팝업에서 테스트 전송 요청 처리
+  function matchesAnySelector(root, selectorList) {
+    if (!root || !selectorList) return false;
+    const candidates = String(selectorList)
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    for (const sel of candidates) {
+      if (safeQuerySelector(root, sel)) return true;
+    }
+    return false;
+  }
+
+  function getDomHealth() {
+    const listEl = safeQuerySelector(document, cachedSelectors.chatList);
+    const inputEl = findChatInput();
+    const sendBtnEl = findSendButton(inputEl);
+    const scope = inputEl?.closest('#aside-chatting, aside, [class*="_area_"], form') || document;
+
+    const chatListOk = Boolean(listEl);
+    const chatInputOk = Boolean(inputEl) && matchesAnySelector(document, cachedSelectors.chatInput);
+    const sendButtonOk =
+      Boolean(sendBtnEl) &&
+      (matchesAnySelector(scope, cachedSelectors.sendButton) ||
+        matchesAnySelector(document, cachedSelectors.sendButton));
+    const messageEls = safeQuerySelectorAll(listEl || document, cachedSelectors.chatMessageText);
+
+    const pathLooksLikeChat =
+      location.hostname === "studio.chzzk.naver.com" ||
+      /^\/(?:live|chat)(?:\/|$)/.test(location.pathname) ||
+      Boolean(document.querySelector("#aside-chatting"));
+    const isChatPage =
+      pathLooksLikeChat || chatListOk || chatInputOk || sendButtonOk || messageEls.length > 0;
+
+    const missing = [];
+    if (!chatListOk) missing.push("chatList");
+    if (!chatInputOk) missing.push("chatInput");
+    if (!sendButtonOk) missing.push("sendButton");
+
+    const status = !isChatPage ? "idle" : missing.length === 0 ? "ok" : "err";
+    return {
+      ok: status === "ok",
+      status,
+      isChatPage,
+      checks: {
+        chatList: chatListOk,
+        chatMessageTextValid: isValidSelector(cachedSelectors.chatMessageText),
+        chatMessageCount: messageEls.length,
+        chatInput: chatInputOk,
+        sendButton: sendButtonOk,
+        fallbackInputFound: Boolean(inputEl),
+        fallbackSendFound: Boolean(sendBtnEl)
+      },
+      missing,
+      url: `${location.origin}${location.pathname}`,
+      checkedAt: Date.now()
+    };
+  }
+
+  // 팝업에서 테스트 전송 및 DOM 헬스체크 요청 처리
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === "TEST_SEND_CHAT") {
       const ok = Boolean(msg.text) && enqueueChatSend(msg.text);
       sendResponse({ ok });
+      return;
+    }
+    if (msg?.type === "CHZZK_HEALTH_CHECK") {
+      sendResponse(getDomHealth());
     }
   });
 
