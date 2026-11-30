@@ -8,7 +8,7 @@
 ![치지직 채팅 자동 응답 작동 화면](https://azestkingscrown.com/uploads/1796028040398-31e9-SmartSelect_20261130_171610.jpg)
 
 ### 설정 화면
-![확장프로그램 팝업 설정 화면](https://azestkingscrown.com/uploads/1796028154798-c8f1-SmartSelect_20261130_174216_RVNC_Viewer.jpg)
+![확장프로그램 팝업 설정 화면](https://azestkingscrown.com/uploads/1796036524612-01e1-SmartSelect_20261130_200031_RVNC_Viewer.jpg)
 
 ## 주요 기능
 
