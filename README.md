@@ -13,11 +13,12 @@
 ## 주요 기능
 
 - **`!노래` 실시간 응답**: 현재 크롬 YouTube Music 탭에서 재생 중인 곡의 제목·아티스트·일시정지 상태를 응답합니다. 백그라운드/최소화 상태에서도 온디맨드 조회(`GET_NOW_PLAYING`)로 최신 곡을 가져옵니다.
+- **`!신청곡 <곡명>` FIFO 대기열**: 시청자가 `!신청곡`으로 신청한 곡을 YouTube Music에서 곡명 검색으로 찾아 **FIFO 대기열**에 등록하고, 현재 곡이 끝날 때마다 순서대로 다음 곡에 자동 투입합니다. (`02 queue` 탭에서 목록 확인·즉시 재생·삭제·초기화, URL 신청 차단, 최대 곡 수/길이/중복 방지 설정 지원)
 - **커스텀 명령어 스튜디오 (`01 commands` 탭)**: `!디스코드`, `!song` 등 원하는 명령어를 추가·인라인 수정(`edit`)·삭제(`del`)·개별 ON/OFF·필터링·테스트 전송할 수 있습니다.
   - 지원 변수: `{title}`, `{artist}`, `{status}`, `{args}`
 - **`!명령어` 자동 안내**: 현재 활성화된 명령어 목록을 자동으로 안내합니다.
 - **백그라운드/최소화 대응**: 치지직 탭이 다른 창에 가려지거나 최소화되어도 채팅 DOM 렌더링이 멈추지 않도록 `keep_visible.js`가 페이지 가시성을 유지합니다.
-- **TUI 팝업 UI**: `400×576` 고정 모노스페이스 다크 UI (`01 commands` / `02 settings` 탭, 치지직 DOM 선택자 고급 설정 및 기본값 복원 지원).
+- **TUI 팝업 UI**: `400×576` 고정 모노스페이스 다크 UI (`01 commands` / `02 queue` / `03 settings` 탭, 치지직 DOM 선택자 고급 설정 및 기본값 복원 지원).
 
 ## 설치 방법
 
@@ -40,7 +41,7 @@
    - `studio.chzzk.naver.com`
 
 ### 2. 치지직 UI 개편으로 감지/전송이 안 될 때
-- 팝업 상단 **`02 settings`** 탭 → **`[02] chzzk_dom_selectors`** 에서 새 CSS 선택자를 입력하고 **`[ save config ]`** 를 누르거나, **`[reset_defaults]`** 로 기본값을 복구할 수 있습니다.
+- 팝업 상단 **`03 settings`** 탭 → **`[03] chzzk_dom_selectors`** 에서 새 CSS 선택자를 입력하고 **`[ save config ]`** 를 누르거나, **`[reset_defaults]`** 로 기본값을 복구할 수 있습니다.
 
 ## 프로젝트 구조
 
@@ -48,10 +49,11 @@
 .
 └── chzzk-ytm-chatbot/        # 크롬 확장프로그램 소스 (Manifest V3)
     ├── manifest.json
-    ├── background.js         # 설정 저장, 명령어 매칭, YTM 온디맨드 조회
+    ├── background.js         # 설정 저장, 명령어 매칭, FIFO 신청곡 큐, YTM 온디맨드 조회
+    ├── ytm_bridge.js         # YouTube Music MAIN 월드 검색 및 대기열 제어 브리지
     ├── keep_visible.js       # 치지직 탭 백그라운드/최소화 시 DOM 갱신 유지
-    ├── content_chzzk.js      # 치지직 채팅 감시 및 2단계 입력창 자동 전송 큐
-    ├── content_ytm.js        # YouTube Music MediaSession/DOM 트랙 감지
+    ├── content_chzzk.js      # 치지직 채팅 감시·닉네임 추출 및 2단계 입력창 자동 전송 큐
+    ├── content_ytm.js        # YouTube Music MediaSession/DOM 트랙 감지 및 브리지 중계
     ├── popup.html / .css / .js
     └── README.md
 ```

@@ -317,6 +317,16 @@
     return true;
   }
 
+  function extractRequesterName(msgEl) {
+    const row = msgEl?.closest(
+      '[class*="_chatting_message_"], [class*="live_chatting_message_chatting_message"]'
+    );
+    const nickEl = row?.querySelector(
+      '[class*="_nickname_"] [class*="_text_"], [class*="_nickname_"], [class*="live_chatting_username_nickname"]'
+    );
+    return (nickEl?.textContent || "").trim();
+  }
+
   function handleMessageElement(msgEl) {
     if (stopped || !(msgEl instanceof HTMLElement)) return;
     if (processedNodes.has(msgEl)) return;
@@ -337,8 +347,10 @@
       return;
     }
 
+    const requester = extractRequesterName(msgEl);
+
     try {
-      chrome.runtime.sendMessage({ type: "RESOLVE_COMMAND", text }, (res) => {
+      chrome.runtime.sendMessage({ type: "RESOLVE_COMMAND", text, requester }, (res) => {
         if (chrome.runtime.lastError || !res || !res.matched || !res.reply) return;
 
         const callbackNow = Date.now();

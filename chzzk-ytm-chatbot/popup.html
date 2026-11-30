@@ -16,7 +16,7 @@
           <span class="brand-sep">//</span>
           <span class="brand-subname">뮤직치직</span>
         </div>
-        <div class="brand-caption">v1.1.4 · streamer dom responder</div>
+        <div class="brand-caption">v1.2.0 · streamer dom responder</div>
       </div>
     </div>
 
@@ -46,8 +46,11 @@
     <button class="tui-tab active" type="button" data-tab="commands" role="tab" aria-selected="true">
       <span class="tab-idx">01</span> commands
     </button>
+    <button class="tui-tab" type="button" data-tab="queue" role="tab" aria-selected="false">
+      <span class="tab-idx">02</span> queue <span id="queueTabCount" class="tab-count"></span>
+    </button>
     <button class="tui-tab" type="button" data-tab="settings" role="tab" aria-selected="false">
-      <span class="tab-idx">02</span> settings
+      <span class="tab-idx">03</span> settings
     </button>
   </nav>
 
@@ -106,13 +109,44 @@
         </div>
         <ul id="commandList" class="command-list"></ul>
         <div class="builtin-foot">
-          built-in: <span class="mono-hl" id="builtinSongLabel">!노래</span> (music) ·
-          <span class="mono-hl">!명령어</span> (auto list)
+          built-in: <span class="mono-hl" id="builtinSongLabel">!노래</span> ·
+          <span class="mono-hl" id="builtinRequestLabel">!신청곡</span> ·
+          <span class="mono-hl">!명령어</span>
         </div>
       </div>
     </section>
 
-    <!-- TAB 2: SETTINGS & ADVANCED SELECTORS -->
+    <!-- TAB 2: FIFO SONG REQUEST QUEUE -->
+    <section id="tab-queue" class="tab-panel" role="tabpanel">
+      <div class="tui-box composer-box">
+        <div class="box-header">
+          <span class="box-title">+ manual_request</span>
+          <span class="dim-tag">곡명 검색 전용</span>
+        </div>
+        <div class="composer-top queue-add-row">
+          <input
+            type="text"
+            id="manualRequestInput"
+            placeholder="곡 제목 또는 가수 - 곡명 입력"
+            autocomplete="off"
+          />
+          <button id="manualRequestBtn" class="btn btn-accent" type="button">+ 추가</button>
+        </div>
+      </div>
+
+      <div class="tui-box list-box">
+        <div class="box-header">
+          <span class="box-title">fifo_queue <span id="queueCount" class="count-tag">(0)</span></span>
+          <button id="clearQueueBtn" class="btn btn-ghost" type="button">[clear]</button>
+        </div>
+        <ul id="songQueueList" class="command-list"></ul>
+        <div class="builtin-foot" id="queuePolicyFoot">
+          FIFO · 곡명 검색 전용 · 최대 20곡
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SETTINGS & ADVANCED SELECTORS -->
     <section id="tab-settings" class="tab-panel" role="tabpanel">
       <div class="tui-box">
         <div class="box-header">
@@ -160,9 +194,39 @@
         </label>
       </div>
 
+      <div class="tui-box">
+        <div class="box-header">
+          <span class="box-title">[02] song_request_config</span>
+          <label class="inline-check">
+            <input type="checkbox" id="srEnabledInput" />
+            <span>enabled</span>
+          </label>
+        </div>
+
+        <div class="form-grid-3">
+          <label class="field">
+            <span>신청 명령어</span>
+            <input type="text" id="srCommandInput" placeholder="!신청곡" spellcheck="false" />
+          </label>
+          <label class="field">
+            <span>최대 곡 수</span>
+            <input type="number" id="srMaxQueueInput" min="1" max="50" value="20" />
+          </label>
+          <label class="field">
+            <span>최대 길이(분)</span>
+            <input type="number" id="srMaxDurInput" min="0" max="60" value="10" />
+          </label>
+        </div>
+
+        <label class="inline-check check-row">
+          <input type="checkbox" id="srDupInput" />
+          <span>현재 재생 중·대기열 중복 신청 방지 (0분 = 길이 무제한)</span>
+        </label>
+      </div>
+
       <details class="tui-box advanced">
         <summary class="box-header summary-row">
-          <span class="box-title">[02] chzzk_dom_selectors</span>
+          <span class="box-title">[03] chzzk_dom_selectors</span>
           <span class="dim-tag">advanced</span>
         </summary>
         <div class="advanced-body">

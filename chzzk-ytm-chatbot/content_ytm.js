@@ -1,9 +1,44 @@
 (() => {
+  const REQ_EVENT = "YTM_BRIDGE_REQ";
+  const RES_EVENT = "YTM_BRIDGE_RES";
+  const pendingBridge = new Map();
+
   let lastSignature = "";
   let observedTarget = null;
   let pollTimer = null;
   let heartbeatTimer = null;
   let stopped = false;
+
+  window.addEventListener(RES_EVENT, (event) => {
+    const detail = event?.detail;
+    if (!detail || !detail.requestId) return;
+    const resolver = pendingBridge.get(detail.requestId);
+    if (resolver) {
+      pendingBridge.delete(detail.requestId);
+      resolver(detail);
+    }
+  });
+
+  function callBridge(action, payload = {}, timeoutMs = 6000) {
+    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        pendingBridge.delete(requestId);
+        resolve({ ok: false, error: "BRIDGE_TIMEOUT" });
+      }, timeoutMs);
+
+      pendingBridge.set(requestId, (res) => {
+        clearTimeout(timer);
+        resolve(res);
+      });
+
+      window.dispatchEvent(
+        new CustomEvent(REQ_EVENT, {
+          detail: { requestId, action, payload }
+        })
+      );
+    });
+  }
 
   function cleanArtist(raw) {
     if (!raw) return "";
@@ -75,7 +110,17 @@
     observer.disconnect();
   }
 
-  function sendNowPlaying(payload) {
+  async function sendNowPlaying(payload) {
+    if (stopped || !chrome.runtime?.id) {
+      cleanup();
+      return;
+    }
+    let queueState = null;
+    if (payload.title) {
+      const q = await callBridge("GET_QUEUE_STATE", {}, 600);
+      if (q && q.ok) queueState = q;
+    }
+
     if (stopped || !chrome.runtime?.id) {
       cleanup();
       return;
@@ -86,7 +131,9 @@
           type: "YTM_NOW_PLAYING",
           title: payload.title,
           artist: payload.artist,
-          isPlaying: payload.isPlaying
+          isPlaying: payload.isPlaying,
+          videoId: queueState?.currentVideoId || "",
+          upcomingVideoIds: queueState?.upcomingVideoIds || null
         },
         () => {
           // 확장프로그램 리로드 직후 발생할 수 있는 일시적 오류 무시
@@ -148,14 +195,50 @@
   heartbeatTimer = setInterval(() => syncNowPlaying(true), 60000);
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    if (msg?.type === "GET_NOW_PLAYING") {
+    if (!msg || !msg.type) return;
+
+    if (msg.type === "GET_NOW_PLAYING") {
       const info = readFromMediaSession() || readFromDom();
-      const payload =
+      const base =
         info && info.title
           ? { title: info.title, artist: info.artist || "", isPlaying: Boolean(info.isPlaying) }
           : { title: "", artist: "", isPlaying: false };
-      lastSignature = payload.title ? `${payload.title}|||${payload.artist}|||${payload.isPlaying}` : "";
-      sendResponse(payload);
+      lastSignature = base.title ? `${base.title}|||${base.artist}|||${base.isPlaying}` : "";
+
+      if (!base.title) {
+        sendResponse({ ...base, videoId: "", upcomingVideoIds: null });
+        return;
+      }
+      callBridge("GET_QUEUE_STATE", {}, 600).then((q) => {
+        sendResponse({
+          ...base,
+          videoId: q?.ok ? q.currentVideoId || "" : "",
+          upcomingVideoIds: q?.ok ? q.upcomingVideoIds || null : null
+        });
+      });
+      return true;
+    }
+
+    if (msg.type === "YTM_SEARCH_TRACK") {
+      callBridge("SEARCH_TRACK", { query: msg.query }, 7000).then(sendResponse);
+      return true;
+    }
+
+    if (msg.type === "YTM_ENQUEUE_TRACK") {
+      callBridge("ENQUEUE_TRACK", { videoId: msg.videoId, position: msg.position }, 4000).then(
+        sendResponse
+      );
+      return true;
+    }
+
+    if (msg.type === "YTM_PLAY_NOW") {
+      callBridge("PLAY_NOW", { videoId: msg.videoId }, 4000).then(sendResponse);
+      return true;
+    }
+
+    if (msg.type === "YTM_GET_QUEUE_STATE") {
+      callBridge("GET_QUEUE_STATE", {}, 2000).then(sendResponse);
+      return true;
     }
   });
 

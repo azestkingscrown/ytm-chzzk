@@ -249,11 +249,11 @@ textarea {
   padding-left: 2px;
 }
 
-/* TUI Tabs */
+/* TUI Tabs (3 columns) */
 .tui-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
   margin-bottom: 8px;
   flex-shrink: 0;
 }
@@ -262,12 +262,15 @@ textarea {
   background: var(--bg-inset);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 5px 10px;
+  padding: 5px 8px;
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
   text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
 
@@ -284,11 +287,16 @@ textarea {
 
 .tab-idx {
   color: var(--text-dim);
-  margin-right: 4px;
+  margin-right: 3px;
 }
 
 .tui-tab.active .tab-idx {
   color: var(--accent);
+}
+
+.tab-count {
+  color: var(--success);
+  font-size: 10px;
 }
 
 /* Main workspace fills remaining height without causing outer popup scroll */
@@ -306,7 +314,8 @@ main {
   min-height: 0;
 }
 
-#tab-commands.active {
+#tab-commands.active,
+#tab-queue.active {
   display: flex;
   flex-direction: column;
 }
@@ -358,6 +367,10 @@ textarea::placeholder {
   grid-template-columns: 1fr auto;
   gap: 6px;
   margin-bottom: 6px;
+}
+
+.queue-add-row {
+  margin-bottom: 0;
 }
 
 .composer-reply-wrap {
@@ -415,7 +428,7 @@ textarea::placeholder {
   color: var(--text);
 }
 
-/* Command List */
+/* Command & Queue List */
 .list-box {
   flex: 1;
   min-height: 0;
@@ -461,6 +474,10 @@ textarea::placeholder {
   opacity: 0.55;
 }
 
+.command-item.is-next {
+  border-color: rgba(48, 209, 88, 0.45);
+}
+
 .cmd-toggle-btn {
   background: transparent;
   border: none;
@@ -495,6 +512,41 @@ textarea::placeholder {
   color: var(--text);
 }
 
+.queue-pos {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  min-width: 22px;
+}
+
+.queue-pos.is-next {
+  color: var(--success);
+}
+
+.queue-meta {
+  display: block;
+  font-size: 10px;
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.queue-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.queue-title-line {
+  display: block;
+  font-size: 11px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .command-actions {
   display: flex;
   align-items: center;
@@ -522,6 +574,12 @@ textarea::placeholder {
   gap: 8px;
 }
 
+.form-grid-3 {
+  display: grid;
+  grid-template-columns: 1fr 82px 88px;
+  gap: 6px;
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -536,6 +594,27 @@ textarea::placeholder {
 .field span {
   font-size: 11px;
   color: var(--text-muted);
+}
+
+.inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.inline-check input[type="checkbox"] {
+  accent-color: var(--success);
+  width: 13px;
+  height: 13px;
+  cursor: pointer;
+}
+
+.check-row {
+  margin-top: 6px;
+  font-size: 10px;
 }
 
 .summary-row {
