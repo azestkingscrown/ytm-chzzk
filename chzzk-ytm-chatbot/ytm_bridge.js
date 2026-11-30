@@ -48,12 +48,12 @@
     }
 
     const upcomingVideoIds =
-      selectedItemIndex >= 0
+      selectedItemIndex >= 0 && items.length > 0
         ? items
             .slice(selectedItemIndex + 1, selectedItemIndex + 30)
             .map(extractItemVideoId)
             .filter(Boolean)
-        : [];
+        : null;
 
     return {
       ok: true,
@@ -101,7 +101,7 @@
 
     let durationText = "";
     for (let i = parts.length - 1; i >= 0; i--) {
-      if (/^\d{1,2}:\d{2}(?::\d{2})?$/.test(parts[i])) {
+      if (/^\d+:\d{2}(?::\d{2})?$/.test(parts[i])) {
         durationText = parts[i];
         break;
       }
@@ -229,9 +229,16 @@
     const res = enqueueTrack(videoId, "INSERT_AFTER_CURRENT_VIDEO");
     if (!res.ok) return res;
 
-    // 기존 곡이 재생 중이었다면 다음 곡 버튼을 눌러 즉시 전환
+    // 기존 곡이 재생 중이었다면 큐 반영 완료를 확인한 뒤 다음 곡 버튼 클릭
     if (before.queueLength > 0) {
-      await new Promise((r) => setTimeout(r, 180));
+      const deadline = Date.now() + 2000;
+      while (Date.now() < deadline) {
+        const snap = getQueueSnapshot();
+        if (snap.upcomingVideoIds && snap.upcomingVideoIds[0] === videoId) {
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
       const nextBtn = document.querySelector(
         "ytmusic-player-bar .next-button, ytmusic-player-bar tp-yt-paper-icon-button.next-button"
       );

@@ -870,7 +870,8 @@ function submitManualRequest() {
       return;
     }
     el.manualRequestInput.value = "";
-    if (res.songQueueState) renderSongQueue(res.songQueueState);
+    const nextQueue = res.songQueueState || res.queueState;
+    if (nextQueue) renderSongQueue(nextQueue);
     showToast(res.message || "신청곡을 추가했습니다.");
   });
 }
@@ -964,9 +965,23 @@ chrome.storage.onChanged.addListener((changes, area) => {
     renderRemoteSync(changes.remoteSyncState.newValue || null);
   }
   if (changes.settings?.newValue) {
-    currentSettings = changes.settings.newValue;
-    hydrateSettingsInputs(currentSettings);
-    renderCommands();
+    const nextSettings = changes.settings.newValue;
+    const prevSettings = changes.settings.oldValue;
+    const selectorsOnlyChanged =
+      prevSettings &&
+      JSON.stringify({ ...prevSettings, selectors: null }) ===
+        JSON.stringify({ ...nextSettings, selectors: null });
+
+    currentSettings = nextSettings;
+    if (selectorsOnlyChanged) {
+      el.selChatList.value = nextSettings.selectors?.chatList || "";
+      el.selChatMessageText.value = nextSettings.selectors?.chatMessageText || "";
+      el.selChatInput.value = nextSettings.selectors?.chatInput || "";
+      el.selSendButton.value = nextSettings.selectors?.sendButton || "";
+    } else {
+      hydrateSettingsInputs(currentSettings);
+      renderCommands();
+    }
   }
 });
 

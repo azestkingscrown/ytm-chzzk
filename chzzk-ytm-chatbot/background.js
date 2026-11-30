@@ -855,7 +855,7 @@ async function refreshNowPlayingFromYtmTabs(existingNowPlaying) {
 async function findPrimaryYtmTab() {
   const tabs = await getYtmTabs();
   if (tabs.length === 0) return null;
-  return tabs.find((t) => t.active) || tabs[0];
+  return tabs.find((t) => t.audible) || tabs.find((t) => t.active) || tabs[0];
 }
 
 async function dispatchNextWaitingTrack(state, ytmTabId) {
@@ -1041,6 +1041,7 @@ async function handleSongRequest({ query, requester, settings, previewOnly = fal
         ok: true,
         track: item,
         queueState: state,
+        songQueueState: state,
         message: `🎵 신청곡 재생 시작: ${formatTrackLabel(item)}`
       };
     }
@@ -1065,6 +1066,7 @@ async function handleSongRequest({ query, requester, settings, previewOnly = fal
         ok: true,
         track: item,
         queueState: saved,
+        songQueueState: saved,
         message: `🎵 신청곡 등록 (#1): ${formatTrackLabel(item)}`
       };
     }
@@ -1077,6 +1079,7 @@ async function handleSongRequest({ query, requester, settings, previewOnly = fal
       ok: true,
       track: item,
       queueState: saved,
+      songQueueState: saved,
       message: `🎵 신청곡 등록 (#${position}): ${formatTrackLabel(item)}`
     };
   });
@@ -1276,30 +1279,36 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "QUEUE_PLAY_ITEM") {
     withQueueLock(async () => {
       const state = await getQueueState();
-      let target = null;
-      if (state.dispatched?.id === msg.id) {
-        target = state.dispatched;
-        state.dispatched = null;
-      } else {
-        target = state.waiting.find((item) => item.id === msg.id) || null;
-        state.waiting = state.waiting.filter((item) => item.id !== msg.id);
-      }
+      const isDispatched = state.dispatched?.id === msg.id;
+      const target = isDispatched
+        ? state.dispatched
+        : state.waiting.find((item) => item.id === msg.id) || null;
 
       const ytmTab = await findPrimaryYtmTab();
       if (!target || !ytmTab?.id) {
-        return { ok: false, songQueueState: await saveQueueState(state) };
+        return { ok: false, songQueueState: state };
       }
 
       const playRes = await sendToTab(
         ytmTab.id,
         { type: "YTM_PLAY_NOW", videoId: target.videoId },
-        4000
+        5000
       );
-      if (!state.dispatched && state.waiting.length > 0) {
-        await dispatchNextWaitingTrack(state, ytmTab.id);
+      if (!playRes?.ok) {
+        return { ok: false, songQueueState: state };
       }
+
+      if (isDispatched) {
+        state.dispatched = null;
+        if (state.waiting.length > 0) {
+          await dispatchNextWaitingTrack(state, ytmTab.id);
+        }
+      } else {
+        state.waiting = state.waiting.filter((item) => item.id !== msg.id);
+      }
+
       const saved = await saveQueueState(state);
-      return { ok: Boolean(playRes?.ok), songQueueState: saved };
+      return { ok: true, songQueueState: saved };
     })
       .then((res) => sendResponse(res))
       .catch((err) => sendResponse({ ok: false, error: String(err) }));

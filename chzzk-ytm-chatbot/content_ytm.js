@@ -183,8 +183,8 @@
       observer.disconnect();
       observedTarget = target;
       observer.observe(target, { childList: true, subtree: true, characterData: true });
+      syncNowPlaying(true);
     }
-    syncNowPlaying(true);
   }
 
   pollTimer = setInterval(() => {

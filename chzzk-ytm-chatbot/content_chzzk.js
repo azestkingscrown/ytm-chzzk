@@ -275,10 +275,15 @@
     });
   }
 
+  function readInputText(el) {
+    if (!el) return "";
+    return String(el.isContentEditable ? el.textContent : el.value || "").trim();
+  }
+
   /**
    * Serialize DOM writes and submit clicks so concurrent sends never overwrite each other.
    */
-  function enqueueChatSend(text) {
+  function enqueueChatSend(text, { respectTyping = true } = {}) {
     const inputEl = findChatInput();
     if (!inputEl) {
       console.warn(LOG_PREFIX, "채팅 입력창을 찾지 못했습니다. 고급 설정에서 선택자를 확인해 주세요.");
@@ -288,12 +293,22 @@
     const normalized = String(text || "").replace(/\s+/g, " ").trim();
     if (!normalized) return false;
 
-    recentBotReplies.push({ text: normalized, at: Date.now() });
-
     sendChain = sendChain
       .then(async () => {
-        const initialInput = findChatInput();
+        let initialInput = findChatInput();
         if (!initialInput) return;
+
+        // 스트리머가 직접 채팅을 입력 중이면 덮어쓰지 않고 잠시 대기 후 건너뜀
+        if (respectTyping && readInputText(initialInput)) {
+          await new Promise((r) => setTimeout(r, 1500));
+          initialInput = findChatInput();
+          if (!initialInput || readInputText(initialInput)) {
+            console.info(LOG_PREFIX, "채팅 입력 중이라 자동 응답을 건너뛰었습니다.");
+            return;
+          }
+        }
+
+        recentBotReplies.push({ text: normalized, at: Date.now() });
 
         initialInput.focus();
         if (!initialInput.isContentEditable) {
@@ -509,7 +524,7 @@
   // 팝업에서 테스트 전송 및 DOM 헬스체크 요청 처리
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type === "TEST_SEND_CHAT") {
-      const ok = Boolean(msg.text) && enqueueChatSend(msg.text);
+      const ok = Boolean(msg.text) && enqueueChatSend(msg.text, { respectTyping: false });
       sendResponse({ ok });
       return;
     }
