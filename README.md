@@ -2,6 +2,14 @@
 
 별도 치지직 API 등록이나 봇 계정 없이, 스트리머 본인의 크롬 브라우저에서 YouTube Music 재생 정보(`!노래`)와 커스텀 `!명령어`를 치지직 채팅창에 자동 응답하는 Manifest V3 확장프로그램입니다.
 
+## 미리보기
+
+### 작동 화면
+![치지직 채팅 자동 응답 작동 화면](https://azestkingscrown.com/uploads/1796028040398-31e9-SmartSelect_20261130_171610.jpg)
+
+### 설정 화면
+![확장프로그램 팝업 설정 화면](https://azestkingscrown.com/uploads/1796028154798-c8f1-SmartSelect_20261130_174216_RVNC_Viewer.jpg)
+
 ## 주요 기능
 
 - **`!노래` 실시간 응답**: 현재 크롬 YouTube Music 탭에서 재생 중인 곡의 제목·아티스트·일시정지 상태를 응답합니다. 백그라운드/최소화 상태에서도 온디맨드 조회(`GET_NOW_PLAYING`)로 최신 곡을 가져옵니다.
