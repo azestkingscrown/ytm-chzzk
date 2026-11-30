@@ -23,22 +23,12 @@
 
 ```text
 .
-├── chzzk-ytm-chatbot/        # 크롬 확장프로그램 소스 (Manifest V3)
-│   ├── manifest.json
-│   ├── background.js         # 설정 저장, 명령어 매칭, YTM 온디맨드 조회
-│   ├── keep_visible.js       # 치지직 탭 백그라운드/최소화 시 DOM 갱신 유지
-│   ├── content_chzzk.js      # 치지직 채팅 감시 및 2단계 입력창 자동 전송 큐
-│   ├── content_ytm.js        # YouTube Music MediaSession/DOM 트랙 감지
-│   ├── popup.html / .css / .js
-│   └── README.md
-└── tests/
-    ├── unit_and_static_tests.mjs
-    └── e2e_chrome_tests.py
-```
-
-## 회귀 테스트 실행
-
-```bash
-node tests/unit_and_static_tests.mjs
-python3 tests/e2e_chrome_tests.py
+└── chzzk-ytm-chatbot/        # 크롬 확장프로그램 소스 (Manifest V3)
+    ├── manifest.json
+    ├── background.js         # 설정 저장, 명령어 매칭, YTM 온디맨드 조회
+    ├── keep_visible.js       # 치지직 탭 백그라운드/최소화 시 DOM 갱신 유지
+    ├── content_chzzk.js      # 치지직 채팅 감시 및 2단계 입력창 자동 전송 큐
+    ├── content_ytm.js        # YouTube Music MediaSession/DOM 트랙 감지
+    ├── popup.html / .css / .js
+    └── README.md
 ```
