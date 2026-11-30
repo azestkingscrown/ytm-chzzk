@@ -19,6 +19,21 @@
 4. **압축해제된 확장 프로그램을 로드합니다**를 클릭하고 `chzzk-ytm-chatbot` 폴더를 선택합니다.
 5. **YouTube Music (`https://music.youtube.com`)** 탭과 **치지직 채팅창 (`chzzk.naver.com` 또는 `studio.chzzk.naver.com`)** 탭을 열어 사용합니다.
 
+## 권장 설정 · 문제 해결
+
+### 1. 크롬 메모리 세이버 예외 설정 (장시간 방송 시 필수 권장)
+백그라운드/창 최소화 상태에서도 치지직 DOM 감지와 YouTube Music 온디맨드 조회가 동작하지만, 장시간 백그라운드에 둔 탭을 크롬 **메모리 세이버**가 절전 해제(discard)하면 확장프로그램 연결이 끊길 수 있습니다.
+
+1. 크롬 주소창에 `chrome://settings/performance` 를 입력합니다. (또는 설정 → **성능**)
+2. **다음 사이트를 항상 활성 상태로 유지** 옆 **추가** 버튼을 누릅니다.
+3. 아래 도메인을 추가합니다:
+   - `music.youtube.com`
+   - `chzzk.naver.com`
+   - `studio.chzzk.naver.com`
+
+### 2. 치지직 UI 개편으로 감지/전송이 안 될 때
+- 팝업 상단 **`02 settings`** 탭 → **`[02] chzzk_dom_selectors`** 에서 새 CSS 선택자를 입력하고 **`[ save config ]`** 를 누르거나, **`[reset_defaults]`** 로 기본값을 복구할 수 있습니다.
+
 ## 프로젝트 구조
 
 ```text
