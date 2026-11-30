@@ -64,3 +64,8 @@
     ├── popup.html / .css / .js
     └── README.md
 ```
+
+## 문의
+
+- **디스코드 익명 문의 서버**: https://discord.gg/5kGXA7TqeC
+- **문의 이메일**: [chzzk@azestkingscrown.com](mailto:chzzk@azestkingscrown.com)
